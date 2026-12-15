@@ -178,10 +178,13 @@ Backend: `backend/index.mjs` (the Lambda handler), `rank.mjs` (engine), `communi
 
 ## Team
 
+**Team ID:** Ammar Ahsan (group leader)
+
 | Name | Role |
 |---|---|
-| Muhammad Hafi | Lead, product decisions, demo |
-| _TODO_ | |
+| Ammar Ahsan | Group leader |
+| Muhammad Hafi | Member: product decisions, build direction, demo |
+| Wajeeh ul Hassan | Member |
 
 ## Credits and AI assistance
 
