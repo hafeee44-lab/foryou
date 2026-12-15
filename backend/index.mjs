@@ -2,6 +2,9 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, DeleteCommand, ScanCommand } from '@aws-sdk/lib-dynamodb'
 import { SEED_POSTS, PERSONAS, TOPICS, TOPIC_KEYWORDS } from './seed.mjs'
 import { rankFeed, computeTrending, bump, dwellBonus, EVENT_EFFECTS, EVENT_TYPES, topicAffinities, decayed, confidence } from './rank.mjs'
+import { syntheticEngagements, buildCF, cfForUser } from './community.mjs'
+import { evaluate } from './eval.mjs'
+import { withObservability, emitMetric } from './obs.mjs'
 
 const TABLE = process.env.TABLE_NAME
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } })
@@ -107,6 +110,19 @@ async function appendActivity(events) {
   }))
 }
 
+// Per-user engagement log {u, p, w, ts}: feeds item-item collaborative filtering.
+const ENGAGEMENT_W = { like: 1, share: 1.5, skip: -0.5, hide: -1 }
+async function appendEngagement(e) {
+  await db.send(new UpdateCommand({
+    TableName: TABLE, Key: { id: 'meta#engagements' },
+    UpdateExpression: 'SET events = list_append(if_not_exists(events, :e), :n)', ExpressionAttributeValues: { ':e': [], ':n': [e] },
+  }))
+}
+async function getEngagements() {
+  const r = await db.send(new GetCommand({ TableName: TABLE, Key: { id: 'meta#engagements' } }))
+  return r.Item?.events || []
+}
+
 function allTopics(posts) {
   return [...new Set([...TOPICS, ...posts.flatMap((p) => p.topics)])]
 }
@@ -124,15 +140,29 @@ async function trendingNow(posts) {
 }
 
 // ── routes ──
+// Collaborative-filtering model: synthetic community + live engagements, rebuilt when the log changes.
+let cfCache = { key: '', model: null }
+let synthetic = { anchor: 0, list: [] }
+function cfModel(posts, live) {
+  const anchor = hourNow()
+  if (synthetic.anchor !== anchor) synthetic = { anchor, list: syntheticEngagements(posts.filter((p) => p.seed), anchor) }
+  const key = `${anchor}:${posts.length}:${live.length}:${live.at(-1)?.ts || 0}`
+  if (cfCache.key !== key) cfCache = { key, model: buildCF({ posts, engagements: [...synthetic.list, ...live], now: Date.now() }) }
+  return cfCache.model
+}
+
 async function getFeed(q) {
   const t0 = Date.now()
   const userId = cleanUserId(q.userId ?? 'guest')
   const limit = parseIntParam(q.limit, 20, 1, 50)
   const offset = parseIntParam(q.offset, 0, 0, 500)
-  const [user, posts] = await Promise.all([loadUser(userId), getPosts()])
+  const [user, posts, live] = await Promise.all([loadUser(userId), getPosts(), getEngagements()])
   const { scores } = await trendingNow(posts)
   const now = Date.now()
-  const r = rankFeed({ user, posts, trending: scores, now, limit, offset })
+  let cf
+  try { cf = cfForUser(cfModel(posts, live), user, now) } catch (e) { console.error('cf failed', e) } // degrade gracefully
+  const r = rankFeed({ user, posts, trending: scores, now, limit, offset, cf })
+  if (r.confidence === 0) emitMetric('ColdStartFeeds', 1)
   const known = new Set(allTopics(posts))
   const unmatched = (user.interests || []).filter((t) => !known.has(t))
   const mode = r.confidence === 0 ? 'cold-start' : r.confidence < 0.6 ? 'warming-up' : 'personalised'
@@ -238,7 +268,12 @@ async function recordEvent(body) {
   })
   if (!result.duplicate) {
     const w = { like: 1, share: 2, view: 0.3, skip: 0, hide: 0 }[type]
-    if (w) await appendActivity(post.topics.map((k) => ({ k, w, ts: now })))
+    emitMetric('Events', 1, 'Count', { Type: type })
+    const ew = type === 'view' ? (dwellMs >= 8000 ? 0.3 : 0) : ENGAGEMENT_W[type]
+    await Promise.all([
+      w ? appendActivity(post.topics.map((k) => ({ k, w, ts: now }))) : null,
+      ew ? appendEngagement({ u: userId, p: post.id, w: ew, ts: now }) : null,
+    ])
   }
   return json(result.duplicate ? 200 : 201, { ok: true, duplicate: result.duplicate, event: { userId, postId: post.id, type, dwellMs }, profile: profileView(user, now) })
 }
@@ -302,6 +337,9 @@ async function snapshotTrending(posts, keepRanks = false) {
   if (fresh.length < activity.length) {
     await db.send(new PutCommand({ TableName: TABLE, Item: { id: 'meta#activity', events: fresh } }))
   }
+  // Keep the engagement log bounded (most recent 5000 entries).
+  const eng = await getEngagements()
+  if (eng.length > 5000) await db.send(new PutCommand({ TableName: TABLE, Item: { id: 'meta#engagements', events: eng.slice(-5000) } }))
   return { ranks, pruned: activity.length - fresh.length }
 }
 
@@ -317,15 +355,42 @@ async function resetAll() {
   return json(200, { ok: true, cleared: ids.length, message: 'All users and activity reset; posts kept' })
 }
 
+// Offline evaluation vs baselines, computed once per container (deterministic).
+let evalCache = null
+async function getEval() {
+  if (evalCache) return evalCache
+  const posts = (await getPosts()).filter((p) => p.seed)
+  const now = hourNow()
+  const model = buildCF({ posts, engagements: syntheticEngagements(posts, now), now })
+  const res = evaluate({ posts, rank: rankFeed, cfProvider: (u) => cfForUser(model, u, now), now })
+  evalCache = { ...res, computedAt: new Date().toISOString() }
+  return evalCache
+}
+
+async function getStats() {
+  const [posts, live, meta] = await Promise.all([getPosts(), getEngagements(), getMeta()])
+  const byType = {}
+  for (const e of live) { const k = e.w > 0 ? 'positive' : 'negative'; byType[k] = (byType[k] || 0) + 1 }
+  const users = new Set(live.map((e) => e.u))
+  return json(200, {
+    posts: posts.length, userCreatedPosts: posts.filter((p) => !p.seed).length, topics: allTopics(posts).length,
+    liveEngagements: live.length, engagementsBySign: byType, activeUsers: users.size,
+    activityEvents: meta.activity.length, trendingSnapshotAt: meta.snapshot?.computedAt ? new Date(meta.snapshot.computedAt).toISOString() : null,
+    syntheticCommunityEngagements: synthetic.list.length || null,
+  })
+}
+
 const ROUTES = [
   'GET  /feed?userId=&limit=&offset=', 'GET  /users', 'POST /users', 'GET  /users/{id}', 'PUT  /users/{id}', 'POST /users/{id}/reset',
-  'POST /events', 'GET  /posts?topic=&limit=', 'POST /posts', 'GET  /trending', 'POST /trending/surge', 'GET  /health',
+  'POST /events', 'GET  /posts?topic=&limit=', 'POST /posts', 'GET  /trending', 'POST /trending/surge', 'GET  /eval', 'GET  /stats', 'GET  /health',
 ]
 
 async function route(method, path, q, body) {
   const seg = path.split('/').filter(Boolean)
   const [a, b, c] = seg
   if (method === 'GET' && !a) return json(200, { name: 'Ripple For You API', description: 'Personalised, explainable, adaptive feed ranking', topics: TOPICS, personas: PERSONAS.map((p) => p.userId), routes: ROUTES })
+  if (a === 'eval' && !b && method === 'GET') return json(200, await getEval())
+  if (a === 'stats' && !b && method === 'GET') return getStats()
   if (a === 'health' && method === 'GET') return json(200, { ok: true, time: new Date().toISOString() })
   if (a === 'feed' && !b && method === 'GET') return getFeed(q)
   if (a === 'users' && !b && method === 'GET') return listUsers()
@@ -344,7 +409,7 @@ async function route(method, path, q, body) {
   throw new HttpError(404, `No route for ${method} /${seg.join('/')}`, { routes: ROUTES })
 }
 
-export const handler = async (event) => {
+export const handler = withObservability(async (event) => {
   if (event.source === 'aws.events' || event['detail-type'] === 'Scheduled Event') {
     const r = await snapshotTrending()
     console.log('trending snapshot', JSON.stringify(r))
@@ -371,4 +436,4 @@ export const handler = async (event) => {
     else { console.error('Unhandled', e); res = json(500, { error: 'Internal error, please retry' }) }
   }
   return { statusCode: res.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }, body: JSON.stringify(res.body) }
-}
+})

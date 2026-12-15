@@ -133,6 +133,24 @@ check('server-side ranking p50 under 150 ms', server.sort((a, b) => a - b)[2] < 
 const pre = await fetch(BASE + '/events', { method: 'OPTIONS', headers: { Origin: 'https://example.com', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' } })
 check('CORS preflight allows any origin', pre.headers.get('access-control-allow-origin') === '*' || pre.headers.get('access-control-allow-origin') === 'https://example.com')
 
+// ── v2: collaborative filtering, fatigue, evaluation, stats ──
+const v = `${tid}-cf`
+await call('POST', `/users/${v}/reset`)
+for (const pid of ['p013', 'p015']) await call('POST', '/events', { userId: v, postId: pid, type: 'like' })
+r = await call('GET', `/feed?userId=${v}&limit=20`)
+check('CF: social signal appears after likes', r.json.items.some((i) => i.breakdown.social > 0), `${r.json.items.filter((i) => i.breakdown.social > 0).length} items`)
+const topAuthor = r.json.items[0].author
+await call('POST', '/events', { userId: v, postId: r.json.items[0].id, type: 'skip' })
+const fat = await call('GET', `/feed?userId=${v}&limit=20`)
+const rankOf = (feed) => { const i = feed.items.findIndex((x) => x.author === topAuthor); return i < 0 ? 99 : i }
+check('fatigue: skipped author drops', rankOf(fat.json) > rankOf(r.json), `@${topAuthor} ${rankOf(r.json) + 1} -> ${rankOf(fat.json) + 1}`)
+await call('POST', `/users/${v}/reset`)
+r = await call('GET', '/eval')
+check('GET /eval returns strategies', r.status === 200 && r.json.strategies?.ripple && r.json.strategies?.popularity)
+if (r.json?.strategies) check('ripple beats popularity on nDCG@10', r.json.strategies.ripple.ndcg10 > r.json.strategies.popularity.ndcg10, `${r.json.strategies.ripple.ndcg10} vs ${r.json.strategies.popularity.ndcg10}`)
+r = await call('GET', '/stats')
+check('GET /stats', r.status === 200 && typeof r.json.liveEngagements === 'number')
+
 await call('POST', `/users/${u}/reset`)
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exitCode = fail ? 1 : 0
