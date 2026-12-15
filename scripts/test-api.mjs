@@ -146,8 +146,8 @@ const rankOf = (feed) => { const i = feed.items.findIndex((x) => x.author === to
 check('fatigue: skipped author drops', rankOf(fat.json) > rankOf(r.json), `@${topAuthor} ${rankOf(r.json) + 1} -> ${rankOf(fat.json) + 1}`)
 await call('POST', `/users/${v}/reset`)
 r = await call('GET', '/eval')
-check('GET /eval returns strategies', r.status === 200 && r.json.strategies?.ripple && r.json.strategies?.popularity)
-if (r.json?.strategies) check('ripple beats popularity on nDCG@10', r.json.strategies.ripple.ndcg10 > r.json.strategies.popularity.ndcg10, `${r.json.strategies.ripple.ndcg10} vs ${r.json.strategies.popularity.ndcg10}`)
+check('GET /eval returns strategies', r.status === 200 && r.json.strategies?.kurio && r.json.strategies?.popularity)
+if (r.json?.strategies) check('kurio beats popularity on nDCG@10', r.json.strategies.kurio.ndcg10 > r.json.strategies.popularity.ndcg10, `${r.json.strategies.kurio.ndcg10} vs ${r.json.strategies.popularity.ndcg10}`)
 r = await call('GET', '/stats')
 check('GET /stats', r.status === 200 && typeof r.json.liveEngagements === 'number')
 

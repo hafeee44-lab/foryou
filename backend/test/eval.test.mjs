@@ -17,12 +17,12 @@ test('evaluate is deterministic for the same seed', () => {
 })
 
 test('different seeds give different simulated users', () => {
-  assert.notDeepEqual(run(42).strategies.ripple, run(7).strategies.ripple)
+  assert.notDeepEqual(run(42).strategies.kurio, run(7).strategies.kurio)
 })
 
 test('returns every strategy with metrics in range', () => {
   const { strategies } = run()
-  assert.deepEqual(Object.keys(strategies), ['ripple', 'ripple-no-cf', 'popularity', 'recency', 'random'])
+  assert.deepEqual(Object.keys(strategies), ['kurio', 'kurio-no-cf', 'popularity', 'recency', 'random'])
   for (const s of Object.values(strategies)) {
     for (const k of ['ndcg10', 'p10', 'coverage']) assert.ok(s[k] >= 0 && s[k] <= 1, k)
     assert.ok(s.diversity >= 1 && s.diversity <= 10)
@@ -35,7 +35,7 @@ test('cfProvider is passed through and a throwing provider does not break the ru
   let calls = 0
   const res = evaluate({ posts, rank: rankFeed, now, trending, users: 5, cfProvider: () => { calls++; throw new Error('boom') } })
   assert.ok(calls > 0)
-  assert.ok(res.strategies.ripple.ndcg10 >= 0)
+  assert.ok(res.strategies.kurio.ndcg10 >= 0)
 })
 
 test('finishes in under 3 s', () => {

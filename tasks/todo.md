@@ -1,4 +1,4 @@
-# Ripple v2: task list
+# Kurio v2: task list
 
 ## Phase 1 (parallel agents, stop at 11:35)
 - [x] T1 Engine v2: two-timescale interests, Wilson quality, fatigue, MMR, Thompson exploration, `social` term (`backend/rank.mjs`, `backend/test/rank.test.mjs`)

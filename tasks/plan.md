@@ -1,7 +1,7 @@
-# Implementation Plan: Ripple engine v2 (algorithms, operations, reliability)
+# Implementation Plan: Kurio engine v2 (algorithms, operations, reliability)
 
 ## Overview
-Ripple v1 is live (Amplify UI → Lambda URL → DynamoDB, EventBridge every minute; 52/52 live checks pass).
+Kurio v1 is live (Amplify UI → Lambda URL → DynamoDB, EventBridge every minute; 52/52 live checks pass).
 v2 makes the engine measurably better than a popularity feed and shows it: collaborative "people like you"
 signals, two-timescale interest learning, negative-feedback fatigue, principled exploration and diversity,
 an offline evaluation that proves we beat the baselines, and production-style observability on AWS.
@@ -78,19 +78,19 @@ Engagement weights for `engagements[].w`: like 1, share 1.5, view-with-dwell 0.3
   interactions, ranks, and scores against the hidden taste.
 - Metrics: nDCG@10, precision@10, intra-list diversity (distinct topics in the top 10), catalogue coverage, and
   adaptation speed (after a taste shift, how many events until ≥ 5 of the top 10 match the new taste).
-- Strategies: Ripple (full), Ripple without CF, popularity, recency, random. Seeded and deterministic.
+- Strategies: Kurio (full), Kurio without CF, popularity, recency, random. Seeded and deterministic.
 - `scripts/eval.mjs` prints a markdown table (goes into the README).
-- Acceptance: runs in < 2 s locally; Ripple beats popularity on nDCG@10 and diversity.
+- Acceptance: runs in < 2 s locally; Kurio beats popularity on nDCG@10 and diversity.
 - Verify: `node scripts/eval.mjs`.
 - Files: `backend/eval.mjs`, `scripts/eval.mjs`.
 
 **Task 4: Operations on AWS** (owner: agent D)
 - `obs.mjs`: wraps the handler; one structured JSON log line per request (route, status, ms, userId hash, mode);
-  CloudWatch Embedded Metric Format metrics (`Ripple` namespace: Latency, Requests, Errors4xx, Errors5xx, Events by type,
+  CloudWatch Embedded Metric Format metrics (`Kurio` namespace: Latency, Requests, Errors4xx, Errors5xx, Events by type,
   ColdStartFeeds).
 - AWS CLI (Sydney): X-Ray active tracing on `foryou-api` (+ `AWSXRayDaemonWriteAccess` on its role);
   DynamoDB point-in-time recovery on `foryou`; CloudWatch alarm on Lambda Errors ≥ 1 in 5 min and p95 duration;
-  a CloudWatch dashboard `Ripple` (requests, latency p50/p95, errors, events by type, DynamoDB throttles).
+  a CloudWatch dashboard `Kurio` (requests, latency p50/p95, errors, events by type, DynamoDB throttles).
 - Must not run `kit/deploy-lambda.sh`, must not touch `index.mjs`, and must not create email subscriptions.
 - Acceptance: the dashboard exists; `obs.mjs` unit test shows a valid EMF line; config commands are listed in `ops/README-ops.md`.
 - Files: `backend/obs.mjs`, `backend/test/obs.test.mjs`, `ops/setup.sh`, `ops/README-ops.md`.

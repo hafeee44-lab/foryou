@@ -1,4 +1,4 @@
-# Ripple: a For You feed that explains itself
+# Kurio: a For You feed that explains itself
 
 A personalised recommendation engine for a fictional social platform. For each user it ranks every post from their interests, preferences and activity. It adapts the moment they act, learns from "people like you", and shows **why** each post is where it is.
 
@@ -13,6 +13,19 @@ Feeds that rank by popularity show everyone the same viral posts. The challenge 
 - keep the feed relevant and diverse as interests, activity and trends change;
 - run it live in the cloud, where hidden test cases can probe it.
 
+## What makes it different
+
+Most feeds are "match tags, sort by likes" or "ask an LLM to rank" (slow, non-deterministic, unexplainable). Kurio combines proven techniques from X's open-source algorithm and Microsoft/Gorse recommender research, and adds:
+
+1. **Measured, not claimed:** a live offline test bench (`GET /eval`) against popularity, recency and random baselines.
+2. **Explainable:** every post carries its score breakdown and plain-language reasons ("Why this post?").
+3. **Learns from rejection:** negative collaborative filtering (hide one, see fewer like it) and creator fatigue that recovers over 24 h.
+4. **Two timescales:** a 30-minute session interest plus a 6-hour long-term taste.
+5. **Abuse-resistant:** Sybil-resistant trending, per-user rate limits, idempotent events.
+6. **Anti-bubble:** diversity caps plus Thompson-sampled exploration slots (100% catalogue coverage vs 16% for popularity).
+7. **Image-aware cold start:** AWS Rekognition labels feed a TF-IDF content model, so new posts reach the right users before anyone has engaged.
+8. **Fast and deterministic:** 10–50 ms server-side ranking, seeded exploration.
+
 ## Results: does it beat the algorithm?
 
 `GET /eval` (and `node scripts/eval.mjs`) runs an offline evaluation. 60 simulated users each have a hidden taste. The test covers three phases:
@@ -24,16 +37,16 @@ Halfway through, each user's taste switches to new topics.
 
 | Strategy | nDCG@10 | nDCG cold / interests / after 5 likes | Precision@10 | Topics in top 10 | Catalogue coverage | Rounds to adapt to new taste (users reached) |
 |---|---|---|---|---|---|---|
-| **Ripple** | **0.44** | 0.16 / 0.55 / 0.62 | **0.51** | 7.3 | **100%** | **4.9 (67%)** |
+| **Kurio** | **0.44** | 0.16 / 0.55 / 0.62 | **0.51** | 7.3 | **100%** | **4.9 (67%)** |
 | Popularity feed | 0.12 | 0.17 / 0.17 / 0.01 | 0.15 | 7.7 | 16% | 9.5 (5%) |
 | Newest first | 0.10 | 0.15 / 0.15 / 0.00 | 0.13 | 6.8 | 18% | 10 (0%) |
 | Random | 0.15 | 0.16 / 0.16 / 0.15 | 0.20 | 7.2 | 100% | 8.7 (20%) |
 
 What the numbers show:
-- **Relevance:** Ripple's nDCG@10 is 3.8× the popularity feed's. After five likes its precision is 0.65, where a popularity feed scores almost zero.
-- **Catalogue:** Ripple shows every post to someone; popularity shows 16% of posts.
-- **Adaptation:** when a user's taste switches, Ripple follows it in about 5 interactions.
-- **Cold start:** Ripple ties popularity, which is the honest ceiling with no information about the user.
+- **Relevance:** Kurio's nDCG@10 is 3.8× the popularity feed's. After five likes its precision is 0.65, where a popularity feed scores almost zero.
+- **Catalogue:** Kurio shows every post to someone; popularity shows 16% of posts.
+- **Adaptation:** when a user's taste switches, Kurio follows it in about 5 interactions.
+- **Cold start:** Kurio ties popularity, which is the honest ceiling with no information about the user.
 
 ## What it does
 
@@ -104,7 +117,7 @@ flowchart LR
 | Lambda (function URL) | The public REST API: ranking engine, collaborative filtering, offline evaluation (Node.js 22) |
 | DynamoDB | User profiles and learned weights, user-created posts, the engagement log (for CF), the activity log and trending snapshots. On-demand billing with point-in-time recovery |
 | EventBridge | Every minute: snapshots trending ranks (for movement arrows) and compacts the activity and engagement logs |
-| CloudWatch | Structured JSON request logs and Embedded Metric Format metrics (latency and requests by route, 4xx/5xx, events by type, cold-start feeds). The `Ripple` dashboard. Alarms on errors and p95 latency |
+| CloudWatch | Structured JSON request logs and Embedded Metric Format metrics (latency and requests by route, 4xx/5xx, events by type, cold-start feeds). The `Kurio` dashboard. Alarms on errors and p95 latency |
 | Rekognition | `DetectLabels` on every post image (offline, `scripts/media/`). Labels feed the content model and are shown under each photo |
 | X-Ray | Active tracing of every invocation, including the DynamoDB calls |
 | IAM | Least privilege: the role can only use its own table, write logs and send traces |

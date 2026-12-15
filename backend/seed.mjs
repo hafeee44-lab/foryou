@@ -1,4 +1,4 @@
-// Fictional platform "Ripple": 120 seed posts across 10 topics, 30 creators, 5 personas.
+// Fictional platform "Kurio": 120 seed posts across 10 topics, 30 creators, 5 personas.
 // Posts carry a relative age (hours) so the feed stays fresh whenever the demo runs.
 
 export const TOPICS = ['ai', 'cricket', 'gaming', 'food', 'travel', 'fitness', 'music', 'space', 'finance', 'design']

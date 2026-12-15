@@ -1,26 +1,29 @@
 @import "tailwindcss";
 
-/* "Espresso": warm near-black surfaces, cream text, one coffee accent used sparingly. */
+/* Dark UI modelled on Apple's dark-mode system colours: true-black canvas, grey elevations,
+   one warm copper accent reserved for state (liked, followed, active persona, key numbers, focus, primary). */
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", ui-sans-serif, system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
-  --color-canvas: #0f0d0c;
-  --color-char: #171412;
-  --color-char-2: #1f1b18;
-  --color-char-3: #2a2521;
-  --color-ink: #efe7de;
-  --color-muted: #a69a8f;
-  /* Faint text lifted from #6e645b to keep >= 4.5:1 on cards. */
-  --color-faint: #8a7f75;
-  --color-line: rgb(255 240 225 / 0.07);
-  --color-line-2: rgb(255 240 225 / 0.13);
-  --color-accent: #c8875a;
-  --color-accent-hover: #d4976b;
-  --color-accent-press: #b37449;
-  --color-accent-soft: rgb(200 135 90 / 0.14);
-  --color-up: #9cc5a1;
-  --color-down: #d0907a;
+  --color-canvas: #000000;
+  --color-char: #1c1c1e;   /* secondary system background: cards, panels */
+  --color-char-2: #2c2c2e; /* raised / hover / tracks */
+  --color-char-3: #3a3a3c; /* pressed */
+  --color-ink: #f5f5f7;
+  --color-muted: rgb(235 235 245 / 0.6);  /* secondary label, >= 4.5:1 on #1c1c1e */
+  --color-faint: rgb(235 235 245 / 0.45); /* meta: timestamps, counts, captions */
+  --color-dim: rgb(235 235 245 / 0.3);    /* tertiary: muted chips only */
+  --color-grey: #8e8e93;
+  --color-grey-2: #636366;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-2: rgb(84 84 88 / 0.65);
+  --color-accent: #e0a46e;
+  --color-accent-hover: #eab485;
+  --color-accent-press: #c98f5c;
+  --color-accent-soft: rgb(224 164 110 / 0.15);
+  --color-up: #30d158;
+  --color-down: #ff453a;
 }
 
 :root { color-scheme: dark; }
@@ -28,29 +31,37 @@ html { background: var(--color-canvas); color: var(--color-ink); }
 body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.01em;
   background: var(--color-canvas);
   min-height: 100vh;
 }
+::selection { background: rgb(224 164 110 / 0.35); }
 .tabular { font-variant-numeric: tabular-nums; }
-.display { font-family: var(--font-display); letter-spacing: -0.025em; }
+.display { font-family: var(--font-display); letter-spacing: -0.03em; }
 
-/* Frosted glass: only the sticky header and the toast, where content scrolls beneath. */
+/* Apple "thin material": the sticky header and the toast, where content scrolls beneath. */
+.material {
+  background: rgb(28 28 30 / 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
 .glass {
-  background: rgb(23 20 18 / 0.72);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
-  backdrop-filter: blur(20px) saturate(140%);
+  background: rgb(28 28 30 / 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   border: 1px solid var(--color-line-2);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
 }
 
 @layer components {
-  /* Solid surfaces with hairlines. */
+  /* Solid grey surfaces with hairlines. */
   .surface { background: var(--color-char); border: 1px solid var(--color-line); }
   .card { background: var(--color-char); border: 1px solid var(--color-line); transition: border-color .2s; }
-  .card:hover { border-color: var(--color-line-2); }
+  .card:hover { border-color: rgb(255 255 255 / 0.12); }
 
   /* Buttons: hover lightens, press darkens + scales, focus ring uses the accent. */
   .btn {
+    position: relative;
     border: 1px solid transparent;
     transition: background-color .15s, border-color .15s, color .15s, transform .12s, opacity .15s;
     -webkit-tap-highlight-color: transparent;
@@ -60,21 +71,47 @@ body {
   .btn:active:not(:disabled) { transform: scale(0.97); }
   .btn:disabled { opacity: 0.38; cursor: not-allowed; }
 
-  .btn-ghost { background: var(--color-char-2); border-color: var(--color-line); color: rgb(239 231 222 / 0.85); }
-  .btn-ghost:hover:not(:disabled) { background: var(--color-char-3); border-color: var(--color-line-2); color: var(--color-ink); }
-  .btn-ghost:active:not(:disabled) { background: #141110; }
+  /* Filled grey: unfollowed chips. */
+  .btn-ghost { background: var(--color-char-2); color: var(--color-muted); }
+  .btn-ghost:hover:not(:disabled) { background: var(--color-char-3); color: var(--color-ink); }
+  .btn-ghost:active:not(:disabled) { background: #48484a; }
 
-  .btn-primary { background: var(--color-accent); color: #1a120c; font-weight: 600; }
+  /* Frosted secondary buttons (Why, refresh, surge, API): Apple's translucent fill over blur. */
+  .btn-glass {
+    background: rgb(120 120 128 / 0.2);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    border-color: var(--color-line);
+    color: rgb(245 245 247 / 0.92);
+  }
+  .btn-glass:hover:not(:disabled) { background: rgb(120 120 128 / 0.3); color: var(--color-ink); }
+  .btn-glass:active:not(:disabled) { background: rgb(120 120 128 / 0.16); }
+
+  /* Toolbar-style icon buttons: transparent at rest, grey fill on hover. */
+  .btn-icon { background: transparent; color: var(--color-muted); }
+  .btn-icon:hover:not(:disabled) { background: var(--color-char-2); color: var(--color-ink); }
+  .btn-icon:active:not(:disabled) { background: var(--color-char-3); }
+
+  .btn-primary { background: var(--color-accent); color: #000; font-weight: 600; }
   .btn-primary:hover:not(:disabled) { background: var(--color-accent-hover); }
   .btn-primary:active:not(:disabled) { background: var(--color-accent-press); }
 
-  .btn-on { background: var(--color-accent-soft); border-color: rgb(200 135 90 / 0.38); color: var(--color-accent); }
-  .btn-on:hover:not(:disabled) { background: rgb(200 135 90 / 0.22); }
-  .btn-on:active:not(:disabled) { background: rgb(200 135 90 / 0.09); }
+  /* On state: accent text, soft accent fill, subtle accent border (icons drop the border). */
+  .btn-on { background: var(--color-accent-soft); border-color: rgb(224 164 110 / 0.3); color: var(--color-accent); }
+  .btn-on:hover:not(:disabled) { background: rgb(224 164 110 / 0.22); color: var(--color-accent-hover); }
+  .btn-on:active:not(:disabled) { background: rgb(224 164 110 / 0.1); }
+  .btn-icon.btn-on { border-color: transparent; }
 
   .btn-quiet { background: transparent; color: var(--color-muted); }
   .btn-quiet:hover:not(:disabled) { background: var(--color-char-2); color: var(--color-ink); }
-  .btn-quiet:active:not(:disabled) { background: #141110; }
+  .btn-quiet:active:not(:disabled) { background: var(--color-char-3); }
+
+  /* Active persona: grey row with a 3 px accent bar on the left. */
+  .persona-on { background: var(--color-char-2); color: var(--color-ink); }
+  .persona-on::before {
+    content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px;
+    border-radius: 0 3px 3px 0; background: var(--color-accent);
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -87,10 +124,10 @@ body {
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .rise { animation: rise .35s cubic-bezier(.2,.8,.2,1) both; }
 
-/* "Moved up": a left accent tick and a faint tint that fade over 1.5 s. */
+/* "Moved up": a thin green tick and a grey lift that fade over 1.5 s. */
 @keyframes tick {
-  0% { box-shadow: inset 3px 0 0 var(--color-accent); background-color: #1d1814; }
-  70% { box-shadow: inset 3px 0 0 rgb(200 135 90 / 0.5); }
+  0% { box-shadow: inset 3px 0 0 var(--color-up); background-color: #2c2c2e; }
+  70% { box-shadow: inset 3px 0 0 rgb(48 209 88 / 0.4); }
   100% { box-shadow: inset 3px 0 0 transparent; background-color: var(--color-char); }
 }
 .moved { animation: tick 1.5s ease-out; }

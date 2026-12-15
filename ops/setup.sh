@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Ripple ops setup (idempotent). Region: ap-southeast-2 only (org SCP denies all others).
-# X-Ray tracing, DynamoDB PITR, CloudWatch alarms (no actions), CloudWatch dashboard "Ripple".
+# Kurio ops setup (idempotent). Region: ap-southeast-2 only (org SCP denies all others).
+# X-Ray tracing, DynamoDB PITR, CloudWatch alarms (no actions), CloudWatch dashboard "Kurio".
 # Anything denied by the SCP / Free plan is skipped and reported at the end.
 set -euo pipefail
 
@@ -59,27 +59,27 @@ soft "pitr" aws dynamodb update-continuous-backups --table-name "$TABLE" \
 step "CloudWatch alarms"
 soft "alarm foryou-api-errors" aws cloudwatch put-metric-alarm \
   --alarm-name foryou-api-errors \
-  --alarm-description "Ripple API: any Lambda error in 5 minutes" \
+  --alarm-description "Kurio API: any Lambda error in 5 minutes" \
   --namespace AWS/Lambda --metric-name Errors --dimensions Name=FunctionName,Value="$FN" \
   --statistic Sum --period 300 --evaluation-periods 1 --threshold 1 \
   --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching
 
 soft "alarm foryou-api-p95-latency" aws cloudwatch put-metric-alarm \
   --alarm-name foryou-api-p95-latency \
-  --alarm-description "Ripple API: p95 Lambda duration above 1 s over 5 minutes" \
+  --alarm-description "Kurio API: p95 Lambda duration above 1 s over 5 minutes" \
   --namespace AWS/Lambda --metric-name Duration --dimensions Name=FunctionName,Value="$FN" \
   --extended-statistic p95 --period 300 --evaluation-periods 1 --threshold 1000 \
   --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching
 
 # --- CloudWatch dashboard ---------------------------------------------------------
-step "CloudWatch dashboard Ripple"
+step "CloudWatch dashboard Kurio"
 R=ap-southeast-2
 DASH=$(cat <<JSON
 {
   "start": "-PT3H",
   "periodOverride": "inherit",
   "widgets": [
-    {"type":"text","x":0,"y":0,"width":24,"height":2,"properties":{"markdown":"## Ripple: For You feed API\nLambda **$FN** · DynamoDB **$TABLE** · X-Ray active tracing · alarms: foryou-api-errors, foryou-api-p95-latency"}},
+    {"type":"text","x":0,"y":0,"width":24,"height":2,"properties":{"markdown":"## Kurio: For You feed API\nLambda **$FN** · DynamoDB **$TABLE** · X-Ray active tracing · alarms: foryou-api-errors, foryou-api-p95-latency"}},
 
     {"type":"metric","x":0,"y":2,"width":8,"height":6,"properties":{"title":"Lambda invocations & errors","region":"$R","view":"timeSeries","stat":"Sum","period":60,
       "metrics":[["AWS/Lambda","Invocations","FunctionName","$FN"],[".","Errors",".","."],[".","Throttles",".","."]]}},
@@ -90,26 +90,26 @@ DASH=$(cat <<JSON
       "alarms":["arn:aws:cloudwatch:$R:998423408242:alarm:foryou-api-errors","arn:aws:cloudwatch:$R:998423408242:alarm:foryou-api-p95-latency"]}},
 
     {"type":"metric","x":0,"y":8,"width":8,"height":6,"properties":{"title":"Requests by route","region":"$R","view":"timeSeries","stat":"Sum","period":60,
-      "metrics":[[{"expression":"SEARCH('{Ripple,Route} MetricName=\"Requests\"', 'Sum', 60)","id":"req","label":""}]]}},
+      "metrics":[[{"expression":"SEARCH('{Kurio,Route} MetricName=\"Requests\"', 'Sum', 60)","id":"req","label":""}]]}},
     {"type":"metric","x":8,"y":8,"width":8,"height":6,"properties":{"title":"Latency by route, p95 (ms)","region":"$R","view":"timeSeries","period":60,
-      "metrics":[[{"expression":"SEARCH('{Ripple,Route} MetricName=\"Latency\"', 'p95', 60)","id":"lat","label":""}]]}},
+      "metrics":[[{"expression":"SEARCH('{Kurio,Route} MetricName=\"Latency\"', 'p95', 60)","id":"lat","label":""}]]}},
     {"type":"metric","x":16,"y":8,"width":8,"height":6,"properties":{"title":"API totals: requests, 4xx, 5xx","region":"$R","view":"timeSeries","stat":"Sum","period":60,
-      "metrics":[["Ripple","Requests"],[".","Errors4xx"],[".","Errors5xx"],[".","ScheduledRuns","Route","SCHEDULE"]]}},
+      "metrics":[["Kurio","Requests"],[".","Errors4xx"],[".","Errors5xx"],[".","ScheduledRuns","Route","SCHEDULE"]]}},
 
     {"type":"metric","x":0,"y":14,"width":8,"height":6,"properties":{"title":"Engagement events by type","region":"$R","view":"timeSeries","stat":"Sum","period":60,
-      "metrics":[["Ripple","Events","Type","like"],["...","share"],["...","view"],["...","skip"],["...","hide"]]}},
+      "metrics":[["Kurio","Events","Type","like"],["...","share"],["...","view"],["...","skip"],["...","hide"]]}},
     {"type":"metric","x":8,"y":14,"width":8,"height":6,"properties":{"title":"Cold-start feeds","region":"$R","view":"timeSeries","stat":"Sum","period":60,
-      "metrics":[[{"expression":"SEARCH('{Ripple} MetricName=\"ColdStartFeeds\"', 'Sum', 60)","id":"cs","label":""}]]}},
+      "metrics":[[{"expression":"SEARCH('{Kurio} MetricName=\"ColdStartFeeds\"', 'Sum', 60)","id":"cs","label":""}]]}},
     {"type":"metric","x":16,"y":14,"width":8,"height":6,"properties":{"title":"DynamoDB $TABLE: consumed capacity & throttles","region":"$R","view":"timeSeries","stat":"Sum","period":60,
       "metrics":[["AWS/DynamoDB","ConsumedReadCapacityUnits","TableName","$TABLE"],[".","ConsumedWriteCapacityUnits",".","."],[".","ThrottledRequests",".","."]]}}
   ]
 }
 JSON
 )
-soft "dashboard Ripple" aws cloudwatch put-dashboard --dashboard-name Ripple --dashboard-body "$DASH"
+soft "dashboard Kurio" aws cloudwatch put-dashboard --dashboard-name Kurio --dashboard-body "$DASH"
 
 echo
-echo "Dashboard: https://$R.console.aws.amazon.com/cloudwatch/home?region=$R#dashboards/dashboard/Ripple"
+echo "Dashboard: https://$R.console.aws.amazon.com/cloudwatch/home?region=$R#dashboards/dashboard/Kurio"
 if [ ${#SKIPPED[@]} -gt 0 ]; then
   echo "Skipped / denied:"; printf '  - %s\n' "${SKIPPED[@]}"
 else

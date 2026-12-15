@@ -6,15 +6,15 @@ const TOPICS = ['ai', 'cricket', 'gaming', 'food', 'travel', 'fitness', 'music',
 const TOPIC_HUE = { ai: 250, cricket: 145, gaming: 290, food: 40, travel: 200, fitness: 15, music: 330, space: 230, finance: 95, design: 60 }
 const hue = (t) => TOPIC_HUE[t] ?? 50
 // Muted dot colour per topic: the only hue in a monochrome chip.
-const dot = (t) => `oklch(0.68 0.07 ${hue(t)})`
-// Score components, solid shades of the espresso family.
+const dot = (t) => `oklch(0.72 0.15 ${hue(t)})`
+// Score components: accent for the main signal, neutral greys for the rest.
 const PARTS = [
-  ['interest', 'Your interests', '#c8875a'],
-  ['social', 'People like you', '#a8744f'],
-  ['creator', 'Creator affinity', '#8c6446'],
-  ['quality', 'Engagement value', '#d9b89a'],
-  ['recency', 'Freshness', '#8a7f75'],
-  ['trending', 'Trending boost', '#6e645b'],
+  ['interest', 'Your interests', '#e0a46e'],
+  ['social', 'People like you', '#8e8e93'],
+  ['creator', 'Creator affinity', '#8e8e93'],
+  ['quality', 'Engagement value', '#8e8e93'],
+  ['recency', 'Freshness', '#636366'],
+  ['trending', 'Trending boost', '#636366'],
 ]
 const DWELL_MIN_MS = 1000
 const FLUSH_EVERY_MS = 8000
@@ -119,7 +119,7 @@ function useDwell(userId) {
 
 function TopicChip({ t }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-char-2 px-2.5 py-0.5 text-xs font-medium text-muted">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-char-2 px-2.5 py-[3px] text-xs font-medium text-muted">
       <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: dot(t) }} />
       {t}
     </span>
@@ -127,10 +127,10 @@ function TopicChip({ t }) {
 }
 
 function Avatar({ name, size = 40 }) {
-  const h = 20 + ([...name].reduce((s, c) => s + c.charCodeAt(0), 0) % 50) // warm hues only
+  const h = ([...name].reduce((s, c) => s + c.charCodeAt(0), 0) * 47) % 360 // varied, low-chroma tints
   return (
     <div aria-hidden className="grid shrink-0 place-items-center rounded-full font-semibold"
-      style={{ width: size, height: size, fontSize: size * 0.4, color: '#1a120c', background: `oklch(0.72 0.06 ${h})` }}>
+      style={{ width: size, height: size, fontSize: size * 0.4, color: `oklch(0.92 0.05 ${h})`, background: `oklch(0.38 0.07 ${h})` }}>
       {name.replace(/[^a-z]/gi, '')[0]?.toUpperCase() || '?'}
     </div>
   )
@@ -143,7 +143,7 @@ function Panel({ title, sub, icon: Icon, children, className = '' }) {
         {Icon && <Icon size={15} className="text-muted" />}
         <h2 className="text-[15px] font-semibold">{title}</h2>
       </div>
-      {sub && <p className="mt-0.5 mb-4 text-xs leading-relaxed text-muted">{sub}</p>}
+      {sub && <p className="mt-1 mb-4 text-[13px] leading-snug text-muted">{sub}</p>}
       {children}
     </section>
   )
@@ -151,7 +151,7 @@ function Panel({ title, sub, icon: Icon, children, className = '' }) {
 
 export default function App() {
   const [users, setUsers] = useState([])
-  const [userId, setUserId] = useState(() => { try { return localStorage.getItem('ripple:user') || 'ayesha' } catch { return 'ayesha' } })
+  const [userId, setUserId] = useState(() => { try { return localStorage.getItem('kurio:user') || 'ayesha' } catch { return 'ayesha' } })
   const [feed, setFeed] = useState(null)
   const [profile, setProfile] = useState(null)
   const [trending, setTrending] = useState([])
@@ -201,7 +201,7 @@ export default function App() {
   function switchUser(uid) {
     if (uid === userId) return
     dwell.switchUser(uid)
-    setUserId(uid); try { localStorage.setItem('ripple:user', uid) } catch { /* private mode */ }
+    setUserId(uid); try { localStorage.setItem('kurio:user', uid) } catch { /* private mode */ }
     setLoading(true); setFeed(null); setLiked({}); setHiding({}); ranksRef.current = {}; profileRef.current = null
     load(uid)
   }
@@ -242,7 +242,7 @@ export default function App() {
     } catch (e) { flash(e.message) }
   }
   async function surge(topic) {
-    try { await api('POST', '/trending/surge', { topic }); await refresh(userId, { track: true }); flash(`#${topic} is surging across Ripple`) } catch (e) { flash(e.message) }
+    try { await api('POST', '/trending/surge', { topic }); await refresh(userId, { track: true }); flash(`#${topic} is surging across Kurio`) } catch (e) { flash(e.message) }
   }
   async function loadMore() {
     setLoadingMore(true)
@@ -256,17 +256,17 @@ export default function App() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-line bg-canvas/70 backdrop-blur-xl backdrop-saturate-150">
+      <header className="material sticky top-0 z-30 border-b border-line">
         <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between px-4">
           <div className="flex items-center gap-2.5">
             <img src="/favicon.svg" alt="" className="h-7 w-7" />
-            <span className="display text-[17px] font-semibold">Ripple</span>
+            <span className="display text-[17px] font-semibold">Kurio</span>
           </div>
-          <div className="hidden items-center gap-2 rounded-full border border-line bg-char px-3 py-1 text-xs text-muted md:flex">
+          <div className="hidden items-center gap-2 rounded-full bg-char-2 px-3 py-1 text-xs font-medium text-muted md:flex">
             <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-up" />
             Live on AWS · Sydney
           </div>
-          <a href={`${API}/`} target="_blank" rel="noreferrer" className="btn btn-ghost inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-sm font-medium">
+          <a href={`${API}/`} target="_blank" rel="noreferrer" className="btn btn-glass inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-sm font-medium">
             <Code2 size={15} /> API
           </a>
         </div>
@@ -276,22 +276,22 @@ export default function App() {
         {/* Left rail: who you are + what you follow */}
         <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:self-start">
           <section className="surface rounded-[18px] p-3">
-            <h2 className="px-2 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Viewing as</h2>
+            <h2 className="px-2 pt-1 pb-2 text-[13px] font-semibold text-muted">Viewing as</h2>
             <div className="no-scrollbar flex gap-1.5 overflow-x-auto p-0.5 lg:flex-col lg:overflow-visible">
               {users.filter((u) => u.persona || u.userId === userId).map((u) => {
                 const on = u.userId === userId
                 return (
                   <button key={u.userId} onClick={() => switchUser(u.userId)} aria-pressed={on} aria-label={`View feed as ${u.name}`}
-                    className={`btn flex min-w-[180px] items-center gap-3 rounded-[12px] px-2.5 py-2 text-left lg:min-w-0 ${on ? 'btn-on' : 'btn-quiet'}`}>
+                    className={`btn flex min-w-[180px] items-center gap-3 rounded-[12px] px-3 py-2 text-left lg:min-w-0 ${on ? 'persona-on' : 'btn-quiet'}`}>
                     <Avatar name={u.name} size={34} />
                     <span className="min-w-0">
-                      <span className={`block text-sm font-medium ${on ? 'text-accent' : 'text-ink/90'}`}>{u.name}</span>
+                      <span className={`block text-sm ${on ? 'font-semibold text-ink' : 'font-medium text-ink/90'}`}>{u.name}</span>
                       <span className="block truncate text-xs text-muted">{u.persona ? u.bio : `@${u.userId}`}</span>
                     </span>
                   </button>
                 )
               })}
-              <button onClick={newUser} className="btn btn-quiet flex min-w-[160px] items-center gap-2 rounded-[12px] border-dashed !border-line-2 px-3 py-2.5 text-sm lg:min-w-0">
+              <button onClick={newUser} className="btn btn-quiet flex min-w-[160px] items-center gap-2 rounded-[12px] border-dashed !border-line-2 px-3 py-2.5 text-sm font-medium lg:min-w-0">
                 <UserPlus size={16} /> New user · cold start
               </button>
             </div>
@@ -303,12 +303,12 @@ export default function App() {
         <section aria-label="For You feed" className="min-w-0">
           <div className="mb-5 flex items-end justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted">{current ? `Ranked for ${current.name}` : 'Your feed'}</p>
-              <h1 className="display mt-1 text-[34px] leading-none font-bold">For You</h1>
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-faint">{current ? `Ranked for ${current.name}` : 'Your feed'}</p>
+              <h1 className="display mt-1.5 text-[34px] leading-none font-bold tracking-[-0.035em]">For You</h1>
               {feed && <ModeLine feed={feed} />}
             </div>
             <button onClick={() => { setLoading(true); load(userId, { track: true }) }} disabled={loading} aria-label="Refresh feed" title="Refresh feed"
-              className="btn btn-ghost grid h-9 w-9 shrink-0 place-items-center rounded-[10px]">
+              className="btn btn-glass grid h-9 w-9 shrink-0 place-items-center rounded-[10px]">
               <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
             </button>
           </div>
@@ -339,7 +339,7 @@ export default function App() {
             </ol>
           )}
           {feed?.hasMore && feed.items.length > 0 && (
-            <button onClick={loadMore} disabled={loadingMore} className="btn btn-ghost mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-[12px] text-sm font-medium">
+            <button onClick={loadMore} disabled={loadingMore} className="btn btn-glass mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-[12px] text-sm font-medium">
               {loadingMore ? <><Loader2 size={15} className="animate-spin" /> Loading…</> : 'Keep scrolling'}
             </button>
           )}
@@ -362,10 +362,10 @@ export default function App() {
 
 function ModeLine({ feed }) {
   const label = { 'cold-start': 'Cold start', 'warming-up': 'Learning your taste', personalised: 'Personalised' }[feed.mode]
-  const badge = 'rounded-full border border-line bg-char-2 px-2.5 py-0.5 tabular'
+  const badge = 'rounded-full bg-char-2 px-2.5 py-[3px] tabular'
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
-      <span className={`rounded-full px-2.5 py-0.5 font-semibold ${feed.mode === 'personalised' ? 'bg-accent-soft text-accent' : 'border border-line bg-char-2 text-ink/85'}`}>{label}</span>
+      <span className={`rounded-full px-2.5 py-[3px] font-semibold ${feed.mode === 'personalised' ? 'bg-up/15 text-up' : 'bg-char-2 text-ink/85'}`}>{label}</span>
       <span className={badge}>{Math.round(feed.confidence * 100)}% confidence</span>
       <span className={badge}>{feed.total} posts ranked in {feed.tookMs} ms</span>
     </div>
@@ -381,7 +381,7 @@ function Media({ media }) {
   const labels = Array.isArray(media.labels) ? media.labels.slice(0, 3) : []
   return (
     <figure className="mt-3">
-      <div className={`relative overflow-hidden rounded-[14px] border border-line bg-char-2 ${loaded ? '' : 'animate-pulse'}`} style={{ aspectRatio: ratio }}>
+      <div className={`relative overflow-hidden rounded-[12px] border border-line bg-char-2 ${loaded ? '' : 'animate-pulse'}`} style={{ aspectRatio: ratio }}>
         <img src={media.src} alt={media.alt || ''} loading="lazy" decoding="async" onLoad={() => setLoaded(true)} onError={() => setFailed(true)}
           className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`} />
       </div>
@@ -413,39 +413,39 @@ function PostCard({ item, move, busy, onAct, liked, hiding, track }) {
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                   <span className="font-semibold">@{item.author}</span>
                   <span className="text-faint">{ago(item.createdAt)}</span>
-                  {item.slot === 'explore' && <span className="inline-flex items-center gap-1 rounded-full border border-line bg-char-2 px-2 py-0.5 text-[11px] font-medium text-muted"><Compass size={11} /> Exploring</span>}
+                  {item.slot === 'explore' && <span className="inline-flex items-center gap-1 rounded-full bg-char-2 px-2 py-0.5 text-[11px] font-medium text-muted"><Compass size={11} /> Exploring</span>}
                   <span className="ml-auto flex items-center gap-2"><Move move={move} /><span className="tabular font-mono text-xs text-faint">#{item.rank}</span></span>
                 </div>
-                <p className="mt-2 text-[16px] leading-relaxed text-ink/95">{item.text}</p>
+                <p className="mt-1.5 text-[15px] leading-[1.45] text-ink">{item.text}</p>
                 {item.media && <Media media={item.media} />}
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   {item.topics.map((t) => <TopicChip key={t} t={t} />)}
                   <span className="ml-1 text-xs text-faint tabular">{fmt(item.stats.likes)} likes · {fmt(item.stats.shares)} shares</span>
                 </div>
-                <p className="mt-3 flex items-center gap-1.5 text-[13px] text-ink/80"><Sparkles size={13} className="shrink-0 text-accent" /><span className="truncate">{item.reasons[0]}</span></p>
-                <div className="mt-3.5 flex items-center gap-2">
+                <p className="mt-3 flex items-center gap-1.5 text-[13px] text-muted"><Sparkles size={13} className="shrink-0 text-faint" /><span className="truncate">{item.reasons[0]}</span></p>
+                <div className="mt-3 -ml-2 flex items-center gap-1">
                   <button onClick={like} aria-label={liked ? 'Liked' : 'Like'} aria-pressed={!!liked} title="Like"
-                    className={`btn grid h-9 w-9 place-items-center rounded-[10px] ${liked ? 'btn-on' : 'btn-ghost'}`}>
-                    <Heart size={15} strokeWidth={2} fill={liked ? 'currentColor' : 'none'} className={pop ? 'pop' : ''} onAnimationEnd={() => setPop(false)} />
+                    className={`btn btn-icon grid h-9 w-9 place-items-center rounded-[10px] ${liked ? 'btn-on' : ''}`}>
+                    <Heart size={18} strokeWidth={2} fill={liked ? 'currentColor' : 'none'} className={pop ? 'pop' : ''} onAnimationEnd={() => setPop(false)} />
                   </button>
                   <IconBtn label="Share" icon={Repeat2} active={item.state.shared} busy={busy === 'share'} disabled={!!busy} onClick={() => onAct(item, 'share')} />
                   <IconBtn label="Show less" icon={ThumbsDown} busy={busy === 'skip'} disabled={!!busy} onClick={() => onAct(item, 'skip')} />
                   <IconBtn label="Hide" icon={EyeOff} disabled={!!busy} onClick={() => onAct(item, 'hide')} />
                   <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={whyId}
-                    className="btn btn-ghost ml-auto inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-xs font-medium">
-                    Why<span className="hidden sm:inline">&nbsp;this post</span>? <ChevronDown size={13} className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+                    className="btn btn-glass ml-auto inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-[13px] font-medium">
+                    <span>Why<span className="hidden sm:inline">&nbsp;this post</span>?</span> <ChevronDown size={13} className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
                   </button>
                 </div>
                 <div id={whyId} className="reveal" style={{ gridTemplateRows: open ? '1fr' : '0fr' }}>
                   <div inert={!open}>
                     <div className="pt-4">
-                      <div className="rounded-[14px] border border-line bg-char-2 p-4">
-                        <ul className="mb-4 space-y-1.5 text-sm text-ink/90">{item.reasons.map((r) => <li key={r} className="flex gap-2"><span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-accent" />{r}</li>)}</ul>
+                      <div className="rounded-[14px] border border-line bg-canvas/60 p-4">
+                        <ul className="mb-4 space-y-1.5 text-sm text-ink/90">{item.reasons.map((r) => <li key={r} className="flex gap-2"><span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-grey" />{r}</li>)}</ul>
                         <div className="space-y-2">
                           {PARTS.map(([k, label, color]) => (item.breakdown[k] ?? 0) !== 0 && (
                             <div key={k} className="grid grid-cols-[118px_1fr_52px] items-center gap-3 text-xs">
                               <span className="text-muted">{label}</span>
-                              <div className="h-1.5 overflow-hidden rounded-full bg-char-3"><div className="h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, (Math.abs(item.breakdown[k]) / max) * 100))}%`, background: color }} /></div>
+                              <div className="h-1.5 overflow-hidden rounded-full bg-char-2"><div className="h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, (Math.abs(item.breakdown[k]) / max) * 100))}%`, background: color }} /></div>
                               <span className="tabular text-right font-mono text-ink/90">{item.breakdown[k] >= 0 ? '+' : ''}{item.breakdown[k].toFixed(3)}</span>
                             </div>
                           ))}
@@ -456,7 +456,7 @@ function PostCard({ item, move, busy, onAct, liked, hiding, track }) {
                             <div className="grid grid-cols-[118px_1fr_52px] gap-3 text-xs"><span className="text-muted">Already seen</span><span /><span className="tabular text-right font-mono text-down">{item.breakdown.penalty.toFixed(3)}</span></div>
                           )}
                           <div className="grid grid-cols-[118px_1fr_52px] gap-3 border-t border-line pt-2 text-xs font-semibold">
-                            <span>Final score</span><span /><span className="tabular text-right font-mono text-accent">{item.score.toFixed(3)}</span>
+                            <span>Final score</span><span /><span className="tabular text-right font-mono text-ink">{item.score.toFixed(3)}</span>
                           </div>
                         </div>
                       </div>
@@ -474,7 +474,7 @@ function PostCard({ item, move, busy, onAct, liked, hiding, track }) {
 
 function Move({ move }) {
   if (move === undefined || move === 0) return null
-  if (move === 'new') return <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold tracking-wide text-accent">NEW</span>
+  if (move === 'new') return <span className="rounded-full bg-up/15 px-2 py-0.5 text-[10px] font-bold tracking-wide text-up">NEW</span>
   return move > 0
     ? <span className="inline-flex items-center text-xs font-semibold text-up"><ArrowUp size={12} />{move}</span>
     : <span className="inline-flex items-center text-xs font-medium text-down"><ArrowDown size={12} />{-move}</span>
@@ -483,8 +483,8 @@ function Move({ move }) {
 function IconBtn({ label, icon: Icon, onClick, active, busy, disabled }) {
   return (
     <button onClick={onClick} disabled={disabled} aria-label={label} aria-pressed={active === undefined ? undefined : !!active} title={label}
-      className={`btn grid h-9 w-9 place-items-center rounded-[10px] ${active ? 'btn-on' : 'btn-ghost'}`}>
-      {busy ? <Loader2 size={15} className="animate-spin" /> : <Icon size={15} strokeWidth={2} />}
+      className={`btn btn-icon grid h-9 w-9 place-items-center rounded-[10px] ${active ? 'btn-on' : ''}`}>
+      {busy ? <Loader2 size={17} className="animate-spin" /> : <Icon size={18} strokeWidth={2} />}
     </button>
   )
 }
@@ -503,7 +503,7 @@ function InterestEditor({ profile, onSave, onReset }) {
   return (
     <section className="surface rounded-[18px] p-4">
       <div className="mb-3 flex items-center justify-between px-1">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Interests</h2>
+        <h2 className="text-[13px] font-semibold text-muted">Interests</h2>
         {saving && <Loader2 size={13} className="animate-spin text-muted" />}
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -511,7 +511,7 @@ function InterestEditor({ profile, onSave, onReset }) {
           const s = state(t)
           return (
             <button key={t} onClick={() => cycle(t)} disabled={saving} aria-label={`${t}: ${s === 'on' ? 'following' : s === 'muted' ? 'muted' : 'not following'}`}
-              className={`btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${s === 'on' ? 'btn-on' : s === 'muted' ? 'btn-ghost !text-faint line-through' : 'btn-ghost'}`}>
+              className={`btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${s === 'on' ? 'btn-on' : s === 'muted' ? 'btn-ghost !bg-char !border-line !text-dim line-through' : 'btn-ghost'}`}>
               <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: s === 'on' ? 'currentColor' : dot(t), opacity: s === 'muted' ? 0.5 : 1 }} />
               {t}
             </button>
@@ -539,8 +539,8 @@ function TastePanel({ profile, prev, learned, tracking: dwellOn }) {
             return (
               <li key={t} className="grid grid-cols-[70px_1fr_50px] items-center gap-2.5 text-xs">
                 <span className="truncate font-medium text-ink/90">{t}</span>
-                <div className="h-2 overflow-hidden rounded-full bg-char-3">
-                  <div className="h-full rounded-full transition-all duration-700" style={{ width: `${(Math.abs(v) / max) * 100}%`, background: v >= 0 ? '#c8875a' : '#4a423c' }} />
+                <div className="h-1.5 overflow-hidden rounded-full bg-char-2">
+                  <div className="h-full rounded-full transition-all duration-700" style={{ width: `${(Math.abs(v) / max) * 100}%`, background: v >= 0 ? '#e0a46e' : '#48484a' }} />
                 </div>
                 <span className="tabular text-right font-mono">
                   {Math.abs(d) >= 0.01 ? <span className={d > 0 ? 'text-up' : 'text-down'}>{d > 0 ? '+' : ''}{d.toFixed(2)}</span> : <span className="text-muted">{v.toFixed(2)}</span>}
@@ -556,8 +556,8 @@ function TastePanel({ profile, prev, learned, tracking: dwellOn }) {
       <p className="mt-2 text-xs text-faint tabular">{profile.counts.liked} liked · {profile.counts.shared} shared · {profile.counts.hidden} hidden</p>
       {dwellOn && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-muted tabular" aria-live="polite">
-          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-accent" />
-          {learned > 0 ? <>Learning from <span className="font-semibold text-accent">{learned}</span> {learned === 1 ? 'post' : 'posts'} you read</> : 'Posts you read for a second count as a signal'}
+          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-up" />
+          {learned > 0 ? <>Learning from <span className="font-semibold text-ink">{learned}</span> {learned === 1 ? 'post' : 'posts'} you read</> : 'Posts you read for a second count as a signal'}
         </p>
       )}
     </Panel>
@@ -567,26 +567,26 @@ function TastePanel({ profile, prev, learned, tracking: dwellOn }) {
 function TrendingPanel({ topics, onSurge }) {
   const [surging, setSurging] = useState('')
   return (
-    <Panel title="Trending on Ripple" sub="Live activity with a 20-minute half-life. Ranks snapshot every minute." icon={Flame}>
+    <Panel title="Trending on Kurio" sub="Live activity with a 20-minute half-life. Ranks snapshot every minute." icon={Flame}>
       {topics.length === 0 ? <p className="text-sm text-muted">Loading…</p> : (
         <ol className="space-y-1">
           {topics.slice(0, 6).map((t) => (
-            <li key={t.topic} className="flex items-center gap-2.5 px-1.5 py-1.5 text-sm">
+            <li key={t.topic} className="flex items-center gap-2.5 px-1 py-1.5 text-sm">
               <span className="w-4 text-xs text-faint tabular">{t.rank}</span>
               <span className="font-medium">#{t.topic}</span>
               {t.movement > 0 && <span className="inline-flex items-center text-xs font-semibold text-up"><ArrowUp size={11} />{t.movement}</span>}
               {t.movement < 0 && <span className="inline-flex items-center text-xs text-down"><ArrowDown size={11} />{-t.movement}</span>}
-              <span className="ml-auto h-1.5 w-16 overflow-hidden rounded-full bg-char-3"><span className="block h-full rounded-full bg-accent" style={{ width: `${t.score * 100}%` }} /></span>
+              <span className="ml-auto h-1.5 w-16 overflow-hidden rounded-full bg-char-2"><span className="block h-full rounded-full bg-grey" style={{ width: `${t.score * 100}%` }} /></span>
             </li>
           ))}
         </ol>
       )}
       <div className="mt-4 border-t border-line pt-4">
-        <p className="mb-2.5 text-xs text-muted">Simulate breaking news</p>
+        <p className="mb-2.5 text-[13px] font-semibold text-muted">Simulate breaking news</p>
         <div className="flex flex-wrap gap-1.5">
           {TOPICS.map((t) => (
             <button key={t} onClick={async () => { setSurging(t); await onSurge(t); setSurging('') }} disabled={!!surging} aria-label={`Simulate surge in ${t}`}
-              className="btn btn-ghost inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs">
+              className="btn btn-glass inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium">
               {surging === t ? <Loader2 size={11} className="animate-spin" /> : <Flame size={11} className="text-muted" />}{t}
             </button>
           ))}
@@ -597,7 +597,7 @@ function TrendingPanel({ topics, onSurge }) {
 }
 
 function Scorecard({ data }) {
-  const r = data.strategies.ripple, p = data.strategies.popularity
+  const r = data.strategies.kurio, p = data.strategies.popularity
   const rows = [
     ['Relevance (nDCG@10)', r.ndcg10, p.ndcg10, (v) => v.toFixed(2)],
     ['Catalogue shown', r.coverage, p.coverage, (v) => `${Math.round(v * 100)}%`],
@@ -610,13 +610,13 @@ function Scorecard({ data }) {
           <div key={label}>
             <div className="mb-1.5 flex justify-between text-xs"><span className="text-muted">{label}</span><span className="tabular font-mono"><span className="font-semibold text-accent">{f(a)}</span><span className="text-faint"> vs {f(b)}</span></span></div>
             <div className="space-y-1">
-              <div className="h-1.5 overflow-hidden rounded-full bg-char-3"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, a * 100)}%` }} /></div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-char-3"><div className="h-full rounded-full bg-[#5a514a]" style={{ width: `${Math.min(100, b * 100)}%` }} /></div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-char-2"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, a * 100)}%` }} /></div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-char-2"><div className="h-full rounded-full bg-grey-2" style={{ width: `${Math.min(100, b * 100)}%` }} /></div>
             </div>
           </div>
         ))}
       </div>
-      <p className="mt-4 flex items-center gap-3 text-[11px] text-faint"><span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-3 rounded-full bg-accent" />Ripple</span><span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-3 rounded-full bg-[#5a514a]" />Most popular first</span></p>
+      <p className="mt-4 flex items-center gap-3 text-[11px] text-faint"><span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-3 rounded-full bg-accent" />Kurio</span><span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-3 rounded-full bg-grey-2" />Most popular first</span></p>
     </Panel>
   )
 }

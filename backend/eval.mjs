@@ -109,7 +109,7 @@ function makeStrategies({ posts, rank, cfProvider, trending, seed }) {
   const newest = [...posts].sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1))
   // Non-learning baselines still drop posts the user liked, so they do not re-show them.
   const topOf = (list, user) => list.filter((p) => !user.liked.includes(p.id)).slice(0, K).map((p) => p.id)
-  const ripple = (useCf) => (user, now) => {
+  const kurio = (useCf) => (user, now) => {
     let cf
     if (useCf && cfProvider) { try { cf = cfProvider(user, now) } catch { cf = undefined } }
     const r = rank({ user, posts, trending, now, limit: K, offset: 0, cf })
@@ -118,8 +118,8 @@ function makeStrategies({ posts, rank, cfProvider, trending, seed }) {
   return {
     byId,
     strategies: {
-      ripple: ripple(true),
-      'ripple-no-cf': ripple(false),
+      kurio: kurio(true),
+      'kurio-no-cf': kurio(false),
       popularity: (user) => topOf(popular, user),
       recency: (user) => topOf(newest, user),
       random: (user, now) => {

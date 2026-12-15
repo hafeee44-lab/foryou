@@ -1,4 +1,4 @@
-// Offline evaluation of the Ripple ranking engine against baselines.
+// Offline evaluation of the Kurio ranking engine against baselines.
 // Usage: node scripts/eval.mjs [--json] [--seed N]
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -17,7 +17,7 @@ const posts = SEED_POSTS.map((p) => ({ ...p, createdAt: now - p.ageH * 3600e3 })
 const trending = computeTrending({ posts, activity: [], now, topics: TOPICS }).scores
 
 // Collaborative filtering, if the community module exists.
-let cfProvider, cfNote = 'community.mjs not found: ripple = ripple-no-cf'
+let cfProvider, cfNote = 'community.mjs not found: kurio = kurio-no-cf'
 const communityPath = fileURLToPath(new URL('../backend/community.mjs', import.meta.url))
 if (existsSync(communityPath)) {
   try {
@@ -46,16 +46,16 @@ if (asJson) {
   console.log('|---|---|---|---|---|---|---|')
   console.log(rows.join('\n'))
 
-  const rp = S.ripple, pop = S.popularity
+  const rp = S.kurio, pop = S.popularity
   const pct = (a, b) => (b > 0 ? `${Math.round(((a - b) / b) * 100)}%` : 'n/a')
   const beat = (k) => rp[k] > pop[k] * 1.02 // a win needs a >2% margin; smaller gaps are reported as ties
   console.log(`\nEach simulated user has a hidden taste (1–3 topics plus a couple of favourite creators). We score the top 10 ` +
     `for a brand-new user, for a user who names 1–2 interests, and after five rounds of liking the best post and skipping the worst. ` +
-    `Ripple's nDCG@10 is ${f(rp.ndcg10)} vs ${f(pop.ndcg10)} for a popularity feed (${pct(rp.ndcg10, pop.ndcg10)}); ` +
+    `Kurio's nDCG@10 is ${f(rp.ndcg10)} vs ${f(pop.ndcg10)} for a popularity feed (${pct(rp.ndcg10, pop.ndcg10)}); ` +
     `after five likes it reaches ${f(rp.byPhase.interactive.ndcg10)} vs ${f(pop.byPhase.interactive.ndcg10)}. ` +
     `It shows ${rp.diversity.toFixed(1)} distinct topics per screen vs ${pop.diversity.toFixed(1)}, covers ${(rp.coverage * 100).toFixed(0)}% of the catalogue vs ${(pop.coverage * 100).toFixed(0)}%, ` +
     `and when a user's taste changes it needs ${rp.adaptRounds.toFixed(1)} rounds to fill half the screen with the new interest ` +
     `(popularity: ${pop.adaptRounds.toFixed(1)}, capped at 10). ` +
-    (['ndcg10', 'p10', 'diversity', 'coverage'].every(beat) ? 'Ripple beats popularity on every relevance and variety metric.'
-      : `Ripple does not clearly beat popularity (>2%) on: ${['ndcg10', 'p10', 'diversity', 'coverage'].filter((k) => !beat(k)).join(', ')}.`))
+    (['ndcg10', 'p10', 'diversity', 'coverage'].every(beat) ? 'Kurio beats popularity on every relevance and variety metric.'
+      : `Kurio does not clearly beat popularity (>2%) on: ${['ndcg10', 'p10', 'diversity', 'coverage'].filter((k) => !beat(k)).join(', ')}.`))
 }

@@ -1,9 +1,9 @@
-// Observability wrapper for the Ripple Lambda: one structured JSON log line per request plus
-// CloudWatch Embedded Metric Format (EMF) metrics in the "Ripple" namespace.
+// Observability wrapper for the Kurio Lambda: one structured JSON log line per request plus
+// CloudWatch Embedded Metric Format (EMF) metrics in the "Kurio" namespace.
 // Pure Node built-ins. Never throws and never changes the inner handler's response.
 import { createHash } from 'node:crypto'
 
-const NAMESPACE = 'Ripple'
+const NAMESPACE = 'Kurio'
 let coldStart = true
 
 function hashId(id) {

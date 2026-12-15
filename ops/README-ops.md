@@ -1,13 +1,13 @@
-# Ripple operations (AWS, ap-southeast-2)
+# Kurio operations (AWS, ap-southeast-2)
 
 Everything below is created by `ops/setup.sh` (idempotent; re-run any time, from `foryou/`).
 
 ## What exists
 
-- **CloudWatch dashboard `Ripple`**: https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards/dashboard/Ripple
+- **CloudWatch dashboard `Kurio`**: https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards/dashboard/Kurio
   - Lambda `foryou-api`: invocations, errors, throttles, duration p50/p95 (with the 1 s alarm line)
   - Alarm status widget
-  - `Ripple` namespace (EMF from `backend/obs.mjs`): requests by route, latency p95 by route, totals (Requests, Errors4xx, Errors5xx, ScheduledRuns)
+  - `Kurio` namespace (EMF from `backend/obs.mjs`): requests by route, latency p95 by route, totals (Requests, Errors4xx, Errors5xx, ScheduledRuns)
   - Engagement events by type (like, share, view, skip, hide), cold-start feeds
   - DynamoDB `foryou`: consumed read/write capacity, throttled requests
 - **CloudWatch alarms** (no actions, so no emails): `foryou-api-errors` (Errors Sum >= 1 over 5 min),
@@ -20,7 +20,7 @@ Everything below is created by `ops/setup.sh` (idempotent; re-run any time, from
 ```bash
 ./ops/setup.sh                                                     # apply / re-apply everything
 node --test backend/test/obs.test.mjs                              # unit tests for the wrapper
-aws cloudwatch get-dashboard --dashboard-name Ripple --query DashboardName
+aws cloudwatch get-dashboard --dashboard-name Kurio --query DashboardName
 aws cloudwatch describe-alarms --alarm-names foryou-api-errors foryou-api-p95-latency \
   --query 'MetricAlarms[].[AlarmName,StateValue]' --output text
 aws lambda get-function-configuration --function-name foryou-api --query TracingConfig

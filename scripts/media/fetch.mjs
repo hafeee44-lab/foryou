@@ -12,7 +12,7 @@ for (const [id, q] of Object.entries(Q)) {
   if (only.length && !only.includes(id)) continue
   const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&license=cc0,pdm,by,by-sa&page_size=20&mature=false&extension=jpg`
   try {
-    const r = await fetch(url, { headers: { 'User-Agent': 'ripple-demo-media/1.0' } })
+    const r = await fetch(url, { headers: { 'User-Agent': 'kurio-demo-media/1.0' } })
     if (!r.ok) { console.log(id, 'search', r.status); continue }
     const res = (await r.json()).results.filter(x => (x.width || 1000) >= 600)
     cands[id] = []
@@ -21,7 +21,7 @@ for (const [id, q] of Object.entries(Q)) {
       const k = cands[id].length
       const f = path.join(out, `${id}_${k}.jpg`)
       try {
-        const ir = await fetch(x.url, { headers: { 'User-Agent': 'ripple-demo-media/1.0' }, signal: AbortSignal.timeout(15000) })
+        const ir = await fetch(x.url, { headers: { 'User-Agent': 'kurio-demo-media/1.0' }, signal: AbortSignal.timeout(15000) })
         if (!ir.ok) continue
         fs.writeFileSync(f, Buffer.from(await ir.arrayBuffer()))
         execFileSync('sips', ['-s', 'format', 'jpeg', '-Z', '360', f, '--out', path.join(out, `t_${id}_${k}.jpg`)], { stdio: 'ignore' })

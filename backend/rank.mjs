@@ -404,7 +404,7 @@ function reasons(c, user, conf, now, sess, cf) {
   if (raw.ageH < 6) out.push(`Fresh: posted ${raw.ageH < 1 ? 'under an hour' : Math.floor(raw.ageH) + 'h'} ago`)
   if (conf < 0.3 && !c.guardBelow) out.push('Proven post while we learn your taste')
   if (raw.quality >= 0.7) out.push('High engagement rate')
-  if (!out.length) out.push(conf < 0.3 ? 'Popular across Ripple while we learn your taste' : 'Adds variety to your feed')
+  if (!out.length) out.push(conf < 0.3 ? 'Popular across Kurio while we learn your taste' : 'Adds variety to your feed')
   return out.slice(0, 3)
 }
 

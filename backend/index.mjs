@@ -498,7 +498,7 @@ const ROUTES = [
 async function route(method, path, q, body) {
   const seg = path.split('/').filter(Boolean)
   const [a, b, c] = seg
-  if (method === 'GET' && !a) return json(200, { name: 'Ripple For You API', description: 'Personalised, explainable, adaptive feed ranking', topics: TOPICS, personas: PERSONAS.map((p) => p.userId), routes: ROUTES })
+  if (method === 'GET' && !a) return json(200, { name: 'Kurio For You API', description: 'Personalised, explainable, adaptive feed ranking', topics: TOPICS, personas: PERSONAS.map((p) => p.userId), routes: ROUTES })
   if (a === 'eval' && !b && method === 'GET') return json(200, await getEval())
   if (a === 'stats' && !b && method === 'GET') return getStats()
   if (a === 'health' && method === 'GET') return json(200, { ok: true, time: new Date().toISOString() })
