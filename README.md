@@ -196,7 +196,7 @@ Backend: `backend/index.mjs` (the Lambda handler), `rank.mjs` (engine), `communi
   - **Item-item co-engagement CF:** [microsoft/recommenders](https://github.com/microsoft/recommenders) (SAR).
   - **IDF damping and feedback types:** [gorse-io/gorse](https://github.com/gorse-io/gorse).
 - **Pre-event tooling:** generic deploy and demo-recording scripts, prepared before the event as environment setup. No project code was written before the problem was released.
-- **UI inspiration:** colour mood from a coffee-shop app concept the team liked (black, charcoal and coffee brown); layout patterns from Threads (quiet single column), Bluesky (left rail + trending sidebar), Apple (frosted glass bars, large titles) and X ("Why this post?"). Patterns only: no logos, names or copy borrowed.
+- **UI inspiration:** layout pattern from vertical short-video feeds such as TikTok and Instagram Reels (one post fills the frame, an action rail on the right, the caption anchored low, a hard snap to the next post), with "Why this post?" from X. Typeface: Big Shoulders Display (SIL Open Font License, via Fontsource). Design direction explored with the Impeccable design skill. Patterns only: no logos, names, colours or copy borrowed.
 - **Images:** 31 Creative Commons photos via Openverse, each credited in [public/media/CREDITS.md](public/media/CREDITS.md) and under the photo.
 - **Open source:** React, Vite, Tailwind CSS, lucide-react, AWS SDK for JavaScript v3. Font: Geist.
 - **Content:** all posts, creators, personas and community users are fictional.

@@ -1,143 +1,124 @@
 @import "tailwindcss";
+@import "@fontsource-variable/big-shoulders-display";
 
-/* Dark UI modelled on Apple's dark-mode system colours: true-black canvas, grey elevations,
-   one warm copper accent reserved for state (liked, followed, active persona, key numbers, focus, primary). */
+/* Kurio: a full-bleed snap feed. Void and slate grounds, white glyphs, one warm sand accent
+   reserved for engaged state (liked, followed, active person). Tall condensed numerals carry rank. */
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Big Shoulders Display Variable", "Arial Narrow", sans-serif;
   --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
-  --color-canvas: #000000;
-  --color-char: #1c1c1e;   /* secondary system background: cards, panels */
-  --color-char-2: #2c2c2e; /* raised / hover / tracks */
-  --color-char-3: #3a3a3c; /* pressed */
-  --color-ink: #f5f5f7;
-  --color-muted: rgb(235 235 245 / 0.6);  /* secondary label, >= 4.5:1 on #1c1c1e */
-  --color-faint: rgb(235 235 245 / 0.45); /* meta: timestamps, counts, captions */
-  --color-dim: rgb(235 235 245 / 0.3);    /* tertiary: muted chips only */
-  --color-grey: #8e8e93;
-  --color-grey-2: #636366;
-  --color-line: rgb(255 255 255 / 0.08);
-  --color-line-2: rgb(84 84 88 / 0.65);
-  --color-accent: #e0a46e;
-  --color-accent-hover: #eab485;
-  --color-accent-press: #c98f5c;
-  --color-accent-soft: rgb(224 164 110 / 0.15);
-  --color-up: #30d158;
-  --color-down: #ff453a;
+  --color-void: #0a0a0b;
+  --color-ink: #121316;     /* rails, sheets */
+  --color-slate: #1e2026;   /* raised: rows, tracks, chips */
+  --color-mist: #2a2f39;    /* hover, hairlines that must show */
+  --color-text: #eef0f3;
+  --color-soft: #b4bac4;    /* secondary, 9:1 on ink */
+  --color-faint: #8a92a0;   /* meta, 5.6:1 on ink */
+  --color-line: rgb(255 255 255 / 0.07);
+  --color-sand: #d9c3a5;
+  --color-sand-hi: #e8d6bd;
+  --color-sand-lo: #c4ab89;
+  --color-up: #4cd97b;
+  --color-down: #ff7a6b;
 }
 
 :root { color-scheme: dark; }
-html { background: var(--color-canvas); color: var(--color-ink); }
+html, body { background: var(--color-void); color: var(--color-text); }
 body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  letter-spacing: -0.01em;
-  background: var(--color-canvas);
-  min-height: 100vh;
+  letter-spacing: -0.005em;
+  min-height: 100dvh;
 }
-::selection { background: rgb(224 164 110 / 0.35); }
-.tabular { font-variant-numeric: tabular-nums; }
-.display { font-family: var(--font-display); letter-spacing: -0.03em; }
+::selection { background: rgb(217 195 165 / 0.4); color: #fff; }
+:focus-visible { outline: 2px solid var(--color-sand); outline-offset: 2px; }
+* { scrollbar-width: thin; scrollbar-color: var(--color-mist) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: var(--color-mist); border-radius: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
 
-/* Apple "thin material": the sticky header and the toast, where content scrolls beneath. */
-.material {
-  background: rgb(28 28 30 / 0.72);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
+.tabular { font-variant-numeric: tabular-nums; }
+.display { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+
+/* The snap stage: one post per page. */
+.stage { scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
+.stage::-webkit-scrollbar { display: none; }
+.page { scroll-snap-align: start; scroll-snap-stop: always; }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Text-only posts: a topic-tinted field with film grain. */
+.field { isolation: isolate; }
+.field::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .18; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
-.glass {
-  background: rgb(28 28 30 / 0.72);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid var(--color-line-2);
-  box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
+.scrim { background: linear-gradient(to bottom, rgb(10 10 11 / 0) 0%, rgb(10 10 11 / .55) 38%, rgb(10 10 11 / .9) 100%); }
+.scrim-top { background: linear-gradient(to bottom, rgb(10 10 11 / .6), rgb(10 10 11 / 0)); }
+.glyph { filter: drop-shadow(0 1px 2px rgb(0 0 0 / .55)); }
+
+/* Sheets over media: the one place blur does a job (content stays legible over a photo). */
+.sheet {
+  background: rgb(18 19 22 / 0.86);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(22px) saturate(140%);
 }
 
 @layer components {
-  /* Solid grey surfaces with hairlines. */
-  .surface { background: var(--color-char); border: 1px solid var(--color-line); }
-  .card { background: var(--color-char); border: 1px solid var(--color-line); transition: border-color .2s; }
-  .card:hover { border-color: rgb(255 255 255 / 0.12); }
-
-  /* Buttons: hover lightens, press darkens + scales, focus ring uses the accent. */
   .btn {
     position: relative;
-    border: 1px solid transparent;
     transition: background-color .15s, border-color .15s, color .15s, transform .12s, opacity .15s;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
   }
-  .btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-  .btn:active:not(:disabled) { transform: scale(0.97); }
-  .btn:disabled { opacity: 0.38; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(0.96); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-  /* Filled grey: unfollowed chips. */
-  .btn-ghost { background: var(--color-char-2); color: var(--color-muted); }
-  .btn-ghost:hover:not(:disabled) { background: var(--color-char-3); color: var(--color-ink); }
-  .btn-ghost:active:not(:disabled) { background: #48484a; }
+  /* Primary: solid sand. Secondary: outlined. Quiet: text only. */
+  .btn-primary { background: var(--color-sand); color: #14120f; font-weight: 600; }
+  .btn-primary:hover:not(:disabled) { background: var(--color-sand-hi); }
+  .btn-outline { border: 1px solid rgb(255 255 255 / .22); color: var(--color-text); }
+  .btn-outline:hover:not(:disabled) { background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .34); }
+  .btn-quiet { color: var(--color-soft); }
+  .btn-quiet:hover:not(:disabled) { background: var(--color-slate); color: var(--color-text); }
 
-  /* Frosted secondary buttons (Why, refresh, surge, API): Apple's translucent fill over blur. */
-  .btn-glass {
-    background: rgb(120 120 128 / 0.2);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    backdrop-filter: blur(20px) saturate(180%);
-    border-color: var(--color-line);
-    color: rgb(245 245 247 / 0.92);
-  }
-  .btn-glass:hover:not(:disabled) { background: rgb(120 120 128 / 0.3); color: var(--color-ink); }
-  .btn-glass:active:not(:disabled) { background: rgb(120 120 128 / 0.16); }
+  /* Rail glyph buttons: bare white glyphs over media, a soft disc on hover. */
+  .rail-btn { color: #fff; }
+  .rail-btn .disc { transition: background-color .15s, transform .2s cubic-bezier(.2,.8,.2,1); }
+  .rail-btn:hover:not(:disabled) .disc { background: rgb(255 255 255 / .14); }
+  .rail-btn.on { color: var(--color-sand); }
 
-  /* Toolbar-style icon buttons: transparent at rest, grey fill on hover. */
-  .btn-icon { background: transparent; color: var(--color-muted); }
-  .btn-icon:hover:not(:disabled) { background: var(--color-char-2); color: var(--color-ink); }
-  .btn-icon:active:not(:disabled) { background: var(--color-char-3); }
+  /* Chips: interests and surge. */
+  .chip { border: 1px solid var(--color-line); background: var(--color-slate); color: var(--color-soft); }
+  .chip:hover:not(:disabled) { background: var(--color-mist); color: var(--color-text); }
+  .chip.on { background: rgb(217 195 165 / .14); border-color: rgb(217 195 165 / .45); color: var(--color-sand); }
+  .chip.muted { background: transparent; color: var(--color-faint); text-decoration: line-through; }
 
-  .btn-primary { background: var(--color-accent); color: #000; font-weight: 600; }
-  .btn-primary:hover:not(:disabled) { background: var(--color-accent-hover); }
-  .btn-primary:active:not(:disabled) { background: var(--color-accent-press); }
-
-  /* On state: accent text, soft accent fill, subtle accent border (icons drop the border). */
-  .btn-on { background: var(--color-accent-soft); border-color: rgb(224 164 110 / 0.3); color: var(--color-accent); }
-  .btn-on:hover:not(:disabled) { background: rgb(224 164 110 / 0.22); color: var(--color-accent-hover); }
-  .btn-on:active:not(:disabled) { background: rgb(224 164 110 / 0.1); }
-  .btn-icon.btn-on { border-color: transparent; }
-
-  .btn-quiet { background: transparent; color: var(--color-muted); }
-  .btn-quiet:hover:not(:disabled) { background: var(--color-char-2); color: var(--color-ink); }
-  .btn-quiet:active:not(:disabled) { background: var(--color-char-3); }
-
-  /* Active persona: grey row with a 3 px accent bar on the left. */
-  .persona-on { background: var(--color-char-2); color: var(--color-ink); }
-  .persona-on::before {
-    content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px;
-    border-radius: 0 3px 3px 0; background: var(--color-accent);
-  }
+  /* Segmented tabs. */
+  .tab { color: var(--color-faint); }
+  .tab:hover { color: var(--color-text); }
+  .tab[aria-selected="true"] { color: var(--color-text); background: var(--color-slate); }
 }
 
-.no-scrollbar::-webkit-scrollbar { display: none; }
-.no-scrollbar { scrollbar-width: none; }
-
-/* Height transitions without measuring: animate grid rows 0fr <-> 1fr. */
-.reveal { display: grid; transition: grid-template-rows .24s cubic-bezier(.2,.8,.2,1), opacity .2s ease-out; }
+/* Height transitions without measuring. */
+.reveal { display: grid; transition: grid-template-rows .28s cubic-bezier(.2,.8,.2,1); }
 .reveal > * { min-height: 0; overflow: hidden; }
 
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.rise { animation: rise .35s cubic-bezier(.2,.8,.2,1) both; }
-
-/* "Moved up": a thin green tick and a grey lift that fade over 1.5 s. */
-@keyframes tick {
-  0% { box-shadow: inset 3px 0 0 var(--color-up); background-color: #2c2c2e; }
-  70% { box-shadow: inset 3px 0 0 rgb(48 209 88 / 0.4); }
-  100% { box-shadow: inset 3px 0 0 transparent; background-color: var(--color-char); }
-}
-.moved { animation: tick 1.5s ease-out; }
-
-/* Like: a short scale pop, no library. */
-@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
-.pop { animation: pop .28s cubic-bezier(.3,.7,.4,1); }
+/* Signature: the rank numeral rolls to its new value. */
+@keyframes roll { from { transform: translateY(40%); opacity: 0; filter: blur(4px); } to { transform: none; opacity: 1; filter: none; } }
+.roll { animation: roll .5s cubic-bezier(.16,1,.3,1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .4s cubic-bezier(.16,1,.3,1) both; }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.3); } 100% { transform: scale(1); } }
+.pop { animation: pop .3s cubic-bezier(.3,.7,.4,1); }
+@keyframes shimmer { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+.skeleton { background: linear-gradient(100deg, var(--color-ink) 30%, var(--color-slate) 50%, var(--color-ink) 70%); background-size: 200% 100%; animation: shimmer 1.6s linear infinite; }
+@keyframes flashrow { 0% { background-color: rgb(76 217 123 / .16); } 100% { background-color: transparent; } }
+.flash-up { animation: flashrow 1.6s ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise, .moved, .pop { animation: none; }
-  .btn, .reveal, .card { transition: none; }
+  .roll, .rise, .pop, .flash-up, .skeleton { animation: none; }
+  .btn, .reveal, .rail-btn .disc { transition: none; }
   .btn:active:not(:disabled) { transform: none; }
+  .stage { scroll-behavior: auto; }
 }
