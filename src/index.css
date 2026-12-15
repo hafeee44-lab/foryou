@@ -1,24 +1,82 @@
 @import "tailwindcss";
 
+/* Palette: black + charcoal surfaces, one coffee-brown accent, warm cream text. */
 @theme {
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, monospace;
-  --color-canvas: #f5f4f0;
-  --color-surface: #ffffff;
-  --color-ink: #1c1b19;
-  --color-muted: #6d6a63;
-  --color-faint: #a19d94;
-  --color-line: #e6e3dc;
-  --color-accent: #e0592f;
-  --color-accent-soft: #fbe9e2;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "SF Mono", "Geist Mono", ui-monospace, monospace;
+  --color-canvas: #0a0a0b;
+  --color-char: #141416;
+  --color-char-2: #1c1c1f;
+  --color-char-3: #26262a;
+  --color-ink: #f4efe9;
+  --color-muted: #a39b92;
+  --color-faint: #6f6861;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-accent: #c67c4e;
+  --color-accent-2: #e2a57c;
+  --color-accent-soft: rgb(198 124 78 / 0.16);
+  --color-up: #8fc79a;
+  --color-down: #d98a73;
 }
 
+:root { color-scheme: dark; }
 html { background: var(--color-canvas); color: var(--color-ink); }
-body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.005em;
+  /* One quiet warm glow behind the glass, nothing else. */
+  background:
+    radial-gradient(900px 420px at 50% -120px, rgb(198 124 78 / 0.16), transparent 70%),
+    var(--color-canvas);
+  min-height: 100vh;
+}
 .tabular { font-variant-numeric: tabular-nums; }
+.display { font-family: var(--font-display); letter-spacing: -0.025em; }
 
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.rise { animation: rise .35s ease-out both; }
-@keyframes flash { 0% { background: var(--color-accent-soft); } 100% { background: var(--color-surface); } }
-.flash { animation: flash 1.6s ease-out; }
-@media (prefers-reduced-motion: reduce) { .rise, .flash { animation: none; } }
+/* Frosted glass */
+.glass {
+  background: rgb(255 255 255 / 0.055);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgb(255 255 255 / 0.09);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 8px 24px rgb(0 0 0 / 0.25);
+}
+.glass-btn {
+  background: rgb(255 255 255 / 0.06);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgb(255 255 255 / 0.10);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  transition: background .2s, border-color .2s, transform .15s, color .2s;
+}
+.glass-btn:hover { background: rgb(255 255 255 / 0.11); border-color: rgb(255 255 255 / 0.16); }
+.glass-btn:active { transform: scale(0.96); }
+.glass-btn:focus-visible, .brown-btn:focus-visible { outline: 2px solid var(--color-accent-2); outline-offset: 2px; }
+.brown-btn {
+  background: linear-gradient(180deg, rgb(214 140 92 / 0.95), rgb(178 108 64 / 0.95));
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 6px 18px rgb(198 124 78 / 0.25);
+  color: #1a120c;
+  transition: filter .2s, transform .15s;
+}
+.brown-btn:hover { filter: brightness(1.07); }
+.brown-btn:active { transform: scale(0.97); }
+
+.card {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.025), transparent 40%), var(--color-char);
+  border: 1px solid var(--color-line);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .4s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes glow { 0% { box-shadow: 0 0 0 1px rgb(198 124 78 / 0.55), 0 0 28px rgb(198 124 78 / 0.25); } 100% { box-shadow: 0 0 0 1px transparent; } }
+.glow { animation: glow 1.8s ease-out; }
+@media (prefers-reduced-motion: reduce) { .rise, .glow { animation: none; } .glass-btn, .brown-btn { transition: none; } }
