@@ -6,6 +6,8 @@ A personalised recommendation engine for a fictional social platform. For each u
 **Public API:** https://hqsrtgsyo5ivhhhvaldsouzabe0ieuxl.lambda-url.ap-southeast-2.on.aws/
 **Challenge:** NEXATHON 2026, "FOR YOU?! Can You Beat the Algorithm?"
 
+**Demo video (89 s):** [demo/kurio-demo-final.mp4](demo/kurio-demo-final.mp4) · **Plain-language guide:** [docs/Kurio-complete-guide.pdf](docs/Kurio-complete-guide.pdf)
+
 ## Problem
 
 Feeds that rank by popularity show everyone the same viral posts. The challenge is to:
