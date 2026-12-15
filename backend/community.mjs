@@ -10,6 +10,10 @@
 //    so CF does not just copy popularity.
 // 3. cfForUser: "people who liked X also liked Y" scores for one user, with the seed post that explains each.
 //    Users with no likes but explicit interests fall back to user-user cohort similarity.
+//    Hybrid (optional `content` from buildContent): score = max(cf, 0.6 · content similarity to a seed),
+//    so brand-new posts with no co-engagement can still be recommended.
+//    Negative CF: `negative` {postId: 0..1} = similarity to hidden/skipped posts, kept separate from
+//    `scores` so negative seeds never boost the positive term.
 
 const HOUR = 3600e3
 const DECAY_HALF_LIFE_H = 48
@@ -178,7 +182,154 @@ function normalise(raw) {
   return scores
 }
 
-export function cfForUser(model, user, now) {
+// ── Content similarity (item cold start) ──
+// TF-IDF over lowercase word tokens of text + tags + topics (×2) + optional Rekognition `labels`,
+// stopwords removed, light plural stemming, sublinear tf, smooth idf, cosine similarity.
+// Neighbour lists are the top 10 per post, unioned with reverse links so a brand-new post
+// (no co-engagement yet) is reachable from the posts it resembles.
+const CONTENT_TOP_K = 10
+const CONTENT_BLEND = 0.6
+const STOPWORDS = new Set(('a about above after again against all am an and any are as at be because been before being below between both but by ' +
+  'can could did do does doing down during each few for from further had has have having he her here hers him his how i if in into is it its ' +
+  'just me more most my no nor not now of off on once only or other our ours out over own same she should so some such than that the their ' +
+  'theirs them then there these they this those through to too under until up very was we were what when where which while who whom why will ' +
+  'with you your yours im its dont cant wont thats youre ive get got one two also like just really still even every much many make way new ' +
+  'yes via per amp').split(' '))
+
+export function tokenize(str) {
+  const out = []
+  for (let w of String(str || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+    if (w.length < 2 || STOPWORDS.has(w)) continue
+    if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) w = w.slice(0, -1)
+    if (!STOPWORDS.has(w)) out.push(w)
+  }
+  return out
+}
+
+function termCounts(p) {
+  const tf = new Map()
+  const add = (toks, w) => { for (const t of toks) tf.set(t, (tf.get(t) || 0) + w) }
+  add(tokenize(p.text), 1)
+  for (const tag of Array.isArray(p.tags) ? p.tags : []) add(tokenize(tag), 1)
+  for (const tp of Array.isArray(p.topics) ? p.topics : []) add(tokenize(tp), 2)
+  for (const l of Array.isArray(p.labels) ? p.labels : []) add(tokenize(typeof l === 'string' ? l : l?.name), 1)
+  return tf
+}
+
+export function buildContent(posts) {
+  const list = []
+  const seen = new Set()
+  for (const p of posts || []) {
+    if (!p || typeof p.id !== 'string' || seen.has(p.id)) continue
+    seen.add(p.id)
+    list.push({ id: p.id, tf: termCounts(p) })
+  }
+  const N = list.length
+  const df = new Map()
+  for (const { tf } of list) for (const t of tf.keys()) df.set(t, (df.get(t) || 0) + 1)
+  const idf = (t) => Math.log((1 + N) / (1 + df.get(t))) + 1
+  // L2-normalised TF-IDF vectors, as postings: term → [[i, w]].
+  const postings = new Map()
+  for (let i = 0; i < N; i++) {
+    const vec = []
+    let n2 = 0
+    for (const [t, c] of list[i].tf) { const w = (1 + Math.log(c)) * idf(t); vec.push([t, w]); n2 += w * w }
+    const nrm = Math.sqrt(n2)
+    if (!nrm) continue
+    for (const [t, w] of vec) {
+      let pl = postings.get(t)
+      if (!pl) postings.set(t, (pl = []))
+      pl.push([i, w / nrm])
+    }
+  }
+  const dot = new Map() // i*N + j (i < j) → cosine
+  for (const pl of postings.values()) {
+    for (let a = 0; a < pl.length; a++) {
+      for (let b = a + 1; b < pl.length; b++) {
+        const key = pl[a][0] * N + pl[b][0]
+        dot.set(key, (dot.get(key) || 0) + pl[a][1] * pl[b][1])
+      }
+    }
+  }
+  const cand = Array.from({ length: N }, () => [])
+  for (const [key, s] of dot) {
+    if (s <= 1e-6) continue
+    const i = Math.floor(key / N), j = key % N
+    cand[i].push([j, s]); cand[j].push([i, s])
+  }
+  const cmp = (x, y) => y[1] - x[1] || (list[x[0]].id < list[y[0]].id ? -1 : 1)
+  const linked = Array.from({ length: N }, () => new Map())
+  for (let i = 0; i < N; i++) {
+    cand[i].sort(cmp)
+    for (const [j, s] of cand[i].slice(0, CONTENT_TOP_K)) { linked[i].set(j, s); linked[j].set(i, s) }
+  }
+  const neighbours = {}
+  for (let i = 0; i < N; i++) {
+    if (!linked[i].size) continue
+    neighbours[list[i].id] = [...linked[i]].sort(cmp).map(([j, s]) => [list[j].id, round(s)])
+  }
+  return { neighbours, stats: { posts: N, terms: df.size } }
+}
+
+// Similarity-weighted spread from seeds over a neighbour map → {raw, best, because}.
+function spread(neighbourMap, seeds, skip) {
+  const raw = {}, best = {}, because = {}
+  if (!neighbourMap) return { raw, because }
+  for (const [seed, sw] of seeds) {
+    for (const [p, sim] of neighbourMap[seed] || []) {
+      if (skip(p)) continue
+      const c = sw * sim
+      raw[p] = (raw[p] || 0) + c
+      if (c > (best[p] || 0)) { best[p] = c; because[p] = seed }
+    }
+  }
+  return { raw, because }
+}
+
+// Content score: max over seeds of (seed weight / max seed weight) · cosine. Honest 0..1, not rescaled.
+function contentScores(content, seeds, skip) {
+  const out = {}, because = {}
+  if (!content?.neighbours || !seeds.size) return { scores: out, because }
+  const maxW = Math.max(...seeds.values())
+  for (const [seed, sw] of seeds) {
+    for (const [p, sim] of content.neighbours[seed] || []) {
+      if (skip(p)) continue
+      const c = (sw / maxW) * sim
+      if (c > (out[p] || 0)) { out[p] = c; because[p] = seed }
+    }
+  }
+  return { scores: out, because }
+}
+
+// Negative CF ("hide one, see fewer like it"): posts similar to the user's hidden and skipped posts.
+// Scaled by the amount of negative evidence: one skip caps at 0.5, a hide (or two skips) at 1.
+function negativeFor(model, user, now, content, posSeeds, recency) {
+  const uid = user.userId
+  const neg = new Map()
+  const add = (p, w) => { if (typeof p === 'string' && w > (neg.get(p) || 0)) neg.set(p, w) }
+  for (const p of user.hidden || []) add(p, 1)
+  for (const p of model.userNeg?.[uid] || []) add(p, 1)
+  for (const ev of user.recent || []) {
+    if (ev && ev.type === 'skip' && ev.postId && Number.isFinite(ev.ts) && ev.ts <= now) add(ev.postId, 0.5 * recency(ev.postId, ev.ts))
+  }
+  const negative = {}, negativeBecause = {}
+  if (!neg.size) return { negative, negativeBecause }
+  const skip = (p) => neg.has(p) || posSeeds.has(p)
+  const cf = spread(model.neighbours, neg, skip)
+  const cfn = normalise(cf.raw)
+  const cn = contentScores(content, neg, skip)
+  const strength = Math.min(1, [...neg.values()].reduce((s, w) => s + w, 0))
+  for (const p of new Set([...Object.keys(cfn), ...Object.keys(cn.scores)])) {
+    const a = cfn[p] || 0, b = CONTENT_BLEND * (cn.scores[p] || 0)
+    const v = round(Math.max(a, b) * strength)
+    if (v <= 0) continue
+    negative[p] = v
+    negativeBecause[p] = a >= b ? cf.because[p] : cn.because[p]
+  }
+  return { negative, negativeBecause }
+}
+
+export function cfForUser(model, user, now, content) {
   const empty = { scores: {}, because: {}, source: 'none' }
   if (!model || !user) return empty
   const uid = user.userId
@@ -201,23 +352,27 @@ export function cfForUser(model, user, now) {
   for (const p of user.shared || []) addSeed(p, 1.5 * recency(p))
   for (const { p, w, ts } of model.userPos?.[uid] || []) addSeed(p, w * recency(p, lastTs[p] ?? ts))
 
+  const { negative, negativeBecause } = negativeFor(model, user, now, content, seeds, recency)
+  const withNeg = (r) => (Object.keys(negative).length ? { ...r, negative, negativeBecause } : r)
+
   if (seeds.size) {
-    const raw = {}, best = {}, because = {}
-    for (const [seed, sw] of seeds) {
-      for (const [p, sim] of model.neighbours[seed] || []) {
-        if (seeds.has(p) || blocked.has(p)) continue
-        const c = sw * sim
-        raw[p] = (raw[p] || 0) + c
-        if (c > (best[p] || 0)) { best[p] = c; because[p] = seed }
-      }
-    }
+    const skip = (p) => seeds.has(p) || blocked.has(p)
+    const { raw, because } = spread(model.neighbours, seeds, skip)
     const scores = normalise(raw)
     for (const p of Object.keys(because)) if (!(p in scores)) delete because[p]
-    return { scores, because, source: 'items' }
+    // Hybrid: item-item CF blended with content similarity, score = max(cf, 0.6 · content).
+    const cs = contentScores(content, seeds, skip)
+    const via = {}
+    for (const p of Object.keys(scores)) via[p] = 'cf'
+    for (const [p, c] of Object.entries(cs.scores)) {
+      const v = round(CONTENT_BLEND * c)
+      if (v > 0 && v > (scores[p] || 0)) { scores[p] = v; because[p] = cs.because[p]; via[p] = 'content' }
+    }
+    return withNeg(content ? { scores, because, source: 'items', via } : { scores, because, source: 'items' })
   }
 
   const interests = (user.interests || []).filter((t) => typeof t === 'string')
-  if (!interests.length) return empty
+  if (!interests.length) return withNeg(empty)
   // Cold start: users whose liked-topic mix best matches the explicit interests.
   const iv = new Set(interests)
   const inorm = Math.sqrt(iv.size)
@@ -233,5 +388,5 @@ export function cfForUser(model, user, now) {
   for (const [u, s] of sims.slice(0, COHORT_NEIGHBOURS)) {
     for (const { p, w } of model.userPos[u]) if (!blocked.has(p)) raw[p] = (raw[p] || 0) + s * w
   }
-  return { scores: normalise(raw), because: {}, source: 'cohort' }
+  return withNeg({ scores: normalise(raw), because: {}, source: 'cohort' })
 }

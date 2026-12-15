@@ -139,3 +139,10 @@ Bluesky/Gorse/classic formulas: pending (second research agent).
 ## Open questions (Hafi)
 - Team ID and team member names for the README.
 - UI references (later; out of scope for v2).
+
+## v3 (11:27): algorithm depth, media, UI polish (four parallel agents)
+- A (engine: rank.mjs, community.mjs): negative CF ("hide one, see fewer like it"), hybrid content similarity (TF-IDF over text + tags + Rekognition labels) for item cold start
+- B (API: index.mjs, new trending.mjs, test-api.mjs): Sybil-resistant trending (distinct users, diminishing per-user weight), per-user rate limit, POST /events/batch with idempotency (eventId), media + labels merged into posts/feed
+- C (media: public/media/*, backend/media.json, scripts/media/*): CC images via Openverse, visually verified, resized; AWS Rekognition DetectLabels → labels; credits
+- D (UI: src/*): espresso palette, function-based radii, real interaction states, no glow, media rendering, dwell-time view tracking via /events/batch
+Contract: media.json {postId: {src, w, h, alt, labels[], credit, sourceUrl, license}}; feed item.media; posts carry labels[]

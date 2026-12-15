@@ -1,10 +1,12 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, DeleteCommand, ScanCommand } from '@aws-sdk/lib-dynamodb'
 import { SEED_POSTS, PERSONAS, TOPICS, TOPIC_KEYWORDS } from './seed.mjs'
-import { rankFeed, computeTrending, bump, dwellBonus, EVENT_EFFECTS, EVENT_TYPES, topicAffinities, decayed, confidence } from './rank.mjs'
-import { syntheticEngagements, buildCF, cfForUser } from './community.mjs'
+import { rankFeed, bump, dwellBonus, EVENT_EFFECTS, EVENT_TYPES, topicAffinities, decayed, confidence } from './rank.mjs'
+import { syntheticEngagements, buildCF, cfForUser, buildContent } from './community.mjs'
 import { evaluate } from './eval.mjs'
 import { withObservability, emitMetric } from './obs.mjs'
+import { computeTrendingV2 } from './trending.mjs'
+import media from './media.json' with { type: 'json' }
 
 const TABLE = process.env.TABLE_NAME
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } })
@@ -46,11 +48,18 @@ function parseIntParam(v, def, min, max) {
 
 // ── posts (seed in code + user posts in DynamoDB, cached briefly per container) ──
 let postCache = { at: 0, posts: [] }
+// media.json: postId -> {src, w, h, alt, labels[], credit, sourceUrl, license} (Rekognition labels feed content similarity).
+function withMedia(p) {
+  const m = media?.[p.id]
+  if (!m || typeof m.src !== 'string') return p
+  const labels = Array.isArray(m.labels) ? m.labels.filter((l) => typeof l === 'string') : []
+  return { ...p, labels: [...new Set([...(p.labels || []), ...labels])], media: { src: m.src, w: m.w, h: m.h, alt: m.alt || '', labels, credit: m.credit || '' } }
+}
 const hourNow = () => Math.floor(Date.now() / 3600e3) * 3600e3
 async function getPosts() {
   if (Date.now() - postCache.at < 5000) return postCache.posts
   const anchor = hourNow()
-  const seeded = SEED_POSTS.map((p) => ({ ...p, createdAt: anchor - p.ageH * 3600e3 }))
+  const seeded = SEED_POSTS.map((p) => withMedia({ ...p, createdAt: anchor - p.ageH * 3600e3 }))
   const extra = []
   let ExclusiveStartKey
   do {
@@ -112,10 +121,11 @@ async function appendActivity(events) {
 
 // Per-user engagement log {u, p, w, ts}: feeds item-item collaborative filtering.
 const ENGAGEMENT_W = { like: 1, share: 1.5, skip: -0.5, hide: -1 }
-async function appendEngagement(e) {
+async function appendEngagement(list) {
+  if (!list.length) return
   await db.send(new UpdateCommand({
     TableName: TABLE, Key: { id: 'meta#engagements' },
-    UpdateExpression: 'SET events = list_append(if_not_exists(events, :e), :n)', ExpressionAttributeValues: { ':e': [], ':n': [e] },
+    UpdateExpression: 'SET events = list_append(if_not_exists(events, :e), :n)', ExpressionAttributeValues: { ':e': [], ':n': list },
   }))
 }
 async function getEngagements() {
@@ -129,7 +139,7 @@ function allTopics(posts) {
 async function trendingNow(posts) {
   const now = Date.now()
   const { activity, snapshot } = await getMeta()
-  const { scores, live } = computeTrending({ posts, activity, now, topics: allTopics(posts) })
+  const { scores, live } = computeTrendingV2({ posts, activity, now, topics: allTopics(posts) })
   const ordered = Object.entries(scores).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
   const prevRanks = snapshot?.ranks || {}
   const list = ordered.map(([topic, score], i) => ({
@@ -150,6 +160,13 @@ function cfModel(posts, live) {
   if (cfCache.key !== key) cfCache = { key, model: buildCF({ posts, engagements: [...synthetic.list, ...live], now: Date.now() }) }
   return cfCache.model
 }
+// Content model (TF-IDF over text, tags, topics and Rekognition labels): lets brand-new posts reach the right users.
+let contentCache = { key: '', model: null }
+function contentModel(posts) {
+  const key = `${posts.length}:${posts.at(-1)?.id}`
+  if (contentCache.key !== key) contentCache = { key, model: buildContent(posts) }
+  return contentCache.model
+}
 
 async function getFeed(q) {
   const t0 = Date.now()
@@ -160,8 +177,10 @@ async function getFeed(q) {
   const { scores } = await trendingNow(posts)
   const now = Date.now()
   let cf
-  try { cf = cfForUser(cfModel(posts, live), user, now) } catch (e) { console.error('cf failed', e) } // degrade gracefully
+  try { cf = cfForUser(cfModel(posts, live), user, now, contentModel(posts)) } catch (e) { console.error('cf failed', e) } // degrade gracefully
   const r = rankFeed({ user, posts, trending: scores, now, limit, offset, cf })
+  const postsById = new Map(posts.map((p) => [p.id, p]))
+  r.items = r.items.map((it) => { const m = postsById.get(it.id)?.media; return m ? { ...it, media: m } : it })
   if (r.confidence === 0) emitMetric('ColdStartFeeds', 1)
   const known = new Set(allTopics(posts))
   const unmatched = (user.interests || []).filter((t) => !known.has(t))
@@ -236,46 +255,136 @@ async function resetUser(userId) {
   return json(200, { ok: true, userId, message: persona ? 'Persona restored to its starting profile' : 'User history cleared' })
 }
 
-async function recordEvent(body) {
-  const userId = cleanUserId(body.userId)
-  if (typeof body.postId !== 'string' || !body.postId.trim()) throw new HttpError(400, 'postId is required')
-  if (typeof body.type !== 'string' || !EVENT_TYPES.includes(body.type.toLowerCase()))
+// ── events: validation, rate limit, idempotency, and the pure per-event mutation ──
+export const RATE_LIMIT = 60 // events per rolling minute per user
+const EVENT_ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/
+const KEEP_EVENT_IDS = 200
+
+function validateEvent(e, postsById) {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) throw new HttpError(400, 'event must be an object')
+  if (typeof e.postId !== 'string' || !e.postId.trim()) throw new HttpError(400, 'postId is required')
+  if (typeof e.type !== 'string' || !EVENT_TYPES.includes(e.type.toLowerCase()))
     throw new HttpError(400, `type must be one of: ${EVENT_TYPES.join(', ')}`)
-  const type = body.type.toLowerCase()
+  const type = e.type.toLowerCase()
   let dwellMs
-  if (body.dwellMs !== undefined && body.dwellMs !== null) {
-    dwellMs = Number(body.dwellMs)
+  if (e.dwellMs !== undefined && e.dwellMs !== null) {
+    dwellMs = Number(e.dwellMs)
     if (!Number.isFinite(dwellMs) || dwellMs < 0 || dwellMs > 3600e3) throw new HttpError(400, 'dwellMs must be a number between 0 and 3600000')
   }
+  let eventId
+  if (e.eventId !== undefined && e.eventId !== null) {
+    if (typeof e.eventId !== 'string' || !EVENT_ID_RE.test(e.eventId)) throw new HttpError(400, 'eventId must be a string of 1-64 chars: letters, digits, _ . : -')
+    eventId = e.eventId
+  }
+  const post = postsById.get(e.postId.trim())
+  if (!post) throw new HttpError(404, `Post ${e.postId} not found`)
+  return { post, type, dwellMs, eventId }
+}
+
+// Mutates the user object for one engagement. Returns { duplicate } (true when a like/share/hide repeats).
+export function applyEvent(u, { post, type, dwellMs }, now) {
+  const list = type === 'like' ? 'liked' : type === 'share' ? 'shared' : type === 'hide' ? 'hidden' : null
+  if (list && u[list].includes(post.id)) return { duplicate: true }
+  if (list) u[list].push(post.id)
+  const eff = EVENT_EFFECTS[type]
+  const td = eff.topic + dwellBonus(type, dwellMs)
+  for (const t of post.topics) bump(u.topicW, t, td / post.topics.length ** 0.5, now)
+  bump(u.authorW, post.author, eff.author, now)
+  u.seen[post.id] = now
+  // Keep the user item small: cap seen map and recent list.
+  const seenIds = Object.entries(u.seen).sort((a, b) => b[1] - a[1])
+  if (seenIds.length > 400) u.seen = Object.fromEntries(seenIds.slice(0, 400))
+  u.recent = [...(u.recent || []), { type, postId: post.id, topics: post.topics, author: post.author, ts: now, ...(dwellMs != null ? { dwellMs } : {}) }].slice(-30)
+  return { duplicate: false }
+}
+
+// Rolling-minute limiter kept on the user item (rl = recent event timestamps).
+function takeRateBudget(u, n, now) {
+  u.rl = (u.rl || []).filter((ts) => now - ts < 60e3)
+  if (u.rl.length + n > RATE_LIMIT) {
+    const oldest = u.rl[Math.max(0, u.rl.length + n - RATE_LIMIT - 1)] ?? now
+    const retryAfterSec = Math.max(1, Math.ceil((oldest + 60e3 - now) / 1000))
+    throw new HttpError(429, 'Too many events, slow down', { retryAfterSec, limitPerMinute: RATE_LIMIT })
+  }
+  for (let i = 0; i < n; i++) u.rl.push(now)
+  u.rl = u.rl.slice(-RATE_LIMIT)
+}
+function rememberEventId(u, eventId) {
+  if (!eventId) return
+  u.eids = [...(u.eids || []), eventId].slice(-KEEP_EVENT_IDS)
+}
+
+// Side effects after a successful write: trending activity (with user id) + CF engagement log + metrics.
+async function publishEvents(userId, applied, now) {
+  if (!applied.length) return
+  const activity = [], engagements = [], byType = {}
+  for (const { post, type, dwellMs } of applied) {
+    byType[type] = (byType[type] || 0) + 1
+    const w = { like: 1, share: 2, view: 0.3, skip: 0, hide: 0 }[type]
+    if (w) activity.push(...post.topics.map((k) => ({ k, w, ts: now, u: userId })))
+    const ew = type === 'view' ? (dwellMs >= 8000 ? 0.3 : 0) : ENGAGEMENT_W[type]
+    if (ew) engagements.push({ u: userId, p: post.id, w: ew, ts: now })
+  }
+  for (const [type, n] of Object.entries(byType)) emitMetric('Events', n, 'Count', { Type: type })
+  await Promise.all([appendActivity(activity), appendEngagement(engagements)])
+}
+
+async function recordEvent(body) {
+  const userId = cleanUserId(body.userId)
   const posts = await getPosts()
-  const post = posts.find((p) => p.id === body.postId.trim())
-  if (!post) throw new HttpError(404, `Post ${body.postId} not found`)
+  const ev = validateEvent(body, new Map(posts.map((p) => [p.id, p])))
   const now = Date.now()
   const { user, result } = await mutateUser(userId, (u) => {
-    const list = type === 'like' ? 'liked' : type === 'share' ? 'shared' : type === 'hide' ? 'hidden' : null
-    if (list && u[list].includes(post.id)) return { duplicate: true }
-    if (list) u[list].push(post.id)
-    const eff = EVENT_EFFECTS[type]
-    const td = eff.topic + dwellBonus(type, dwellMs)
-    for (const t of post.topics) bump(u.topicW, t, td / post.topics.length ** 0.5, now)
-    bump(u.authorW, post.author, eff.author, now)
-    u.seen[post.id] = now
-    // Keep the user item small: cap seen map and recent list.
-    const seenIds = Object.entries(u.seen).sort((a, b) => b[1] - a[1])
-    if (seenIds.length > 400) u.seen = Object.fromEntries(seenIds.slice(0, 400))
-    u.recent = [...(u.recent || []), { type, postId: post.id, topics: post.topics, author: post.author, ts: now, ...(dwellMs != null ? { dwellMs } : {}) }].slice(-30)
-    return { duplicate: false }
+    if (ev.eventId && (u.eids || []).includes(ev.eventId)) return { duplicate: true, replay: true }
+    takeRateBudget(u, 1, now)
+    rememberEventId(u, ev.eventId)
+    return applyEvent(u, ev, now)
   })
-  if (!result.duplicate) {
-    const w = { like: 1, share: 2, view: 0.3, skip: 0, hide: 0 }[type]
-    emitMetric('Events', 1, 'Count', { Type: type })
-    const ew = type === 'view' ? (dwellMs >= 8000 ? 0.3 : 0) : ENGAGEMENT_W[type]
-    await Promise.all([
-      w ? appendActivity(post.topics.map((k) => ({ k, w, ts: now }))) : null,
-      ew ? appendEngagement({ u: userId, p: post.id, w: ew, ts: now }) : null,
-    ])
-  }
-  return json(result.duplicate ? 200 : 201, { ok: true, duplicate: result.duplicate, event: { userId, postId: post.id, type, dwellMs }, profile: profileView(user, now) })
+  if (!result.duplicate) await publishEvents(userId, [ev], now)
+  return json(result.duplicate ? 200 : 201, {
+    ok: true, duplicate: result.duplicate, ...(result.replay ? { reason: 'eventId already processed' } : {}),
+    event: { userId, postId: ev.post.id, type: ev.type, dwellMs: ev.dwellMs, eventId: ev.eventId }, profile: profileView(user, now),
+  })
+}
+
+// POST /events/batch {userId, events: [{postId, type, dwellMs?, eventId?}]}: one read-modify-write for 1-50 events.
+async function recordBatch(body) {
+  const userId = cleanUserId(body.userId)
+  if (!Array.isArray(body.events) || body.events.length < 1 || body.events.length > 50)
+    throw new HttpError(400, 'events must be an array of 1-50 events')
+  const posts = await getPosts()
+  const postsById = new Map(posts.map((p) => [p.id, p]))
+  const rejected = [], valid = []
+  body.events.forEach((e, index) => {
+    try { valid.push({ index, ...validateEvent(e, postsById) }) } catch (err) {
+      if (!(err instanceof HttpError)) throw err
+      rejected.push({ index, error: err.message })
+    }
+  })
+  const now = Date.now()
+  const { user, result } = await mutateUser(userId, (u) => {
+    const seenIds = new Set(u.eids || [])
+    const fresh = []
+    let duplicates = 0
+    for (const ev of valid) {
+      if (ev.eventId && seenIds.has(ev.eventId)) { duplicates++; continue }
+      if (ev.eventId) seenIds.add(ev.eventId)
+      fresh.push(ev)
+    }
+    if (fresh.length) takeRateBudget(u, fresh.length, now)
+    const applied = []
+    for (const ev of fresh) {
+      rememberEventId(u, ev.eventId)
+      if (applyEvent(u, ev, now).duplicate) duplicates++
+      else applied.push(ev)
+    }
+    return { applied, duplicates }
+  })
+  await publishEvents(userId, result.applied, now)
+  return json(result.applied.length ? 201 : 200, {
+    ok: true, userId, received: body.events.length, accepted: result.applied.length, duplicates: result.duplicates, rejected,
+    profile: profileView(user, now),
+  })
 }
 
 function autoTag(text) {
@@ -320,7 +429,8 @@ async function surge(body) {
   if (!allTopics(posts).includes(topic)) throw new HttpError(404, `No posts in #${topic}; trending only tracks topics that have posts`)
   const strength = parseIntParam(body.strength, 25, 1, 100)
   const now = Date.now()
-  await appendActivity(Array.from({ length: strength }, () => ({ k: topic, w: 2, ts: now })))
+  // Distinct synthetic users, so the Sybil-resistant trending counts the burst as a crowd.
+  await appendActivity(Array.from({ length: strength }, (_, i) => ({ k: topic, w: 2, ts: now, u: `surge-${topic}-${i}` })))
   await snapshotTrending(posts, true)
   return json(201, { ok: true, topic, strength, message: `Simulated a burst of ${strength} shares in #${topic}`, trending: (await trendingNow(posts)).list.slice(0, 5) })
 }
@@ -330,7 +440,7 @@ async function snapshotTrending(posts, keepRanks = false) {
   posts = posts || await getPosts()
   const now = Date.now()
   const { activity, snapshot } = await getMeta()
-  const { scores } = computeTrending({ posts, activity, now, topics: allTopics(posts) })
+  const { scores } = computeTrendingV2({ posts, activity, now, topics: allTopics(posts) })
   const ranks = Object.fromEntries(Object.entries(scores).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([t], i) => [t, i + 1]))
   await db.send(new PutCommand({ TableName: TABLE, Item: { id: 'meta#trending', ranks: keepRanks && snapshot?.ranks ? snapshot.ranks : ranks, scores, computedAt: now } }))
   const fresh = activity.filter((e) => now - e.ts < 6 * 3600e3).slice(-2000)
@@ -362,7 +472,7 @@ async function getEval() {
   const posts = (await getPosts()).filter((p) => p.seed)
   const now = hourNow()
   const model = buildCF({ posts, engagements: syntheticEngagements(posts, now), now })
-  const res = evaluate({ posts, rank: rankFeed, cfProvider: (u) => cfForUser(model, u, now), now })
+  const res = evaluate({ posts, rank: rankFeed, cfProvider: (u) => cfForUser(model, u, now, contentModel(posts)), now })
   evalCache = { ...res, computedAt: new Date().toISOString() }
   return evalCache
 }
@@ -382,7 +492,7 @@ async function getStats() {
 
 const ROUTES = [
   'GET  /feed?userId=&limit=&offset=', 'GET  /users', 'POST /users', 'GET  /users/{id}', 'PUT  /users/{id}', 'POST /users/{id}/reset',
-  'POST /events', 'GET  /posts?topic=&limit=', 'POST /posts', 'GET  /trending', 'POST /trending/surge', 'GET  /eval', 'GET  /stats', 'GET  /health',
+  'POST /events', 'POST /events/batch', 'GET  /posts?topic=&limit=', 'POST /posts', 'GET  /trending', 'POST /trending/surge', 'GET  /eval', 'GET  /stats', 'GET  /health',
 ]
 
 async function route(method, path, q, body) {
@@ -399,6 +509,7 @@ async function route(method, path, q, body) {
   if (a === 'users' && b && !c && method === 'PUT') return updateUser(cleanUserId(b, 'user id'), body())
   if (a === 'users' && b && c === 'reset' && !seg[3] && method === 'POST') return resetUser(cleanUserId(b, 'user id'))
   if (a === 'events' && !b && method === 'POST') return recordEvent(body())
+  if (a === 'events' && b === 'batch' && !c && method === 'POST') return recordBatch(body())
   if (a === 'posts' && !b && method === 'GET') return listPosts(q)
   if (a === 'posts' && !b && method === 'POST') return createPost(body())
   if (a === 'trending' && !b && method === 'GET') { const posts = await getPosts(); const t = await trendingNow(posts); return json(200, { topics: t.list, snapshotAt: t.snapshotAt }) }

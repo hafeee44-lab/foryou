@@ -141,3 +141,27 @@ test('fresh post in a followed topic surfaces', () => {
   const r = rankFeed({ user: u, posts: [...posts, fresh], trending, now: NOW, limit: 10 })
   assert.ok(r.items.some((i) => i.id === 'n1'))
 })
+
+test('negative CF: hiding a cricket post lowers other cricket posts and explains why', async () => {
+  const { syntheticEngagements, buildCF, cfForUser } = await import('../community.mjs')
+  const model = buildCF({ posts, engagements: syntheticEngagements(posts, NOW), now: NOW })
+  const u = newUser('neg', { interests: ['cricket', 'food'], liked: ['p038'] })
+  const before = rankFeed({ user: u, posts, trending, now: NOW, limit: 120, cf: cfForUser(model, u, NOW) })
+  const hidden = { ...u, hidden: ['p013'] }
+  const cf = cfForUser(model, hidden, NOW)
+  const after = rankFeed({ user: hidden, posts, trending, now: NOW, limit: 120, cf })
+  const negCricket = Object.keys(cf.negative).filter((p) => byId.get(p)?.topics.includes('cricket'))
+  assert.ok(negCricket.length >= 2)
+  assert.ok(!after.items.some((i) => i.id === 'p013'))
+  const rankOf = (r, id) => r.items.find((i) => i.id === id)
+  let lowered = 0
+  for (const p of negCricket) {
+    const a = rankOf(before, p), b = rankOf(after, p)
+    assert.ok(b.breakdown.negative < a.breakdown.negative, `${p} negative ${a.breakdown.negative} → ${b.breakdown.negative}`)
+    assert.ok(b.score < a.score)
+    if (b.rank > a.rank) lowered++
+  }
+  assert.ok(lowered >= 1, 'at least one similar cricket post drops in rank')
+  const strongest = negCricket.sort((x, y) => cf.negative[y] - cf.negative[x])[0]
+  assert.ok(rankOf(after, strongest).reasons.some((r) => r.includes('similar to a post you hid')))
+})

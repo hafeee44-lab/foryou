@@ -1,23 +1,26 @@
 @import "tailwindcss";
 
-/* Palette: black + charcoal surfaces, one coffee-brown accent, warm cream text. */
+/* "Espresso": warm near-black surfaces, cream text, one coffee accent used sparingly. */
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "SF Mono", "Geist Mono", ui-monospace, monospace;
-  --color-canvas: #0a0a0b;
-  --color-char: #141416;
-  --color-char-2: #1c1c1f;
-  --color-char-3: #26262a;
-  --color-ink: #f4efe9;
-  --color-muted: #a39b92;
-  --color-faint: #6f6861;
-  --color-line: rgb(255 255 255 / 0.08);
-  --color-accent: #c67c4e;
-  --color-accent-2: #e2a57c;
-  --color-accent-soft: rgb(198 124 78 / 0.16);
-  --color-up: #8fc79a;
-  --color-down: #d98a73;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", ui-sans-serif, system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --color-canvas: #0f0d0c;
+  --color-char: #171412;
+  --color-char-2: #1f1b18;
+  --color-char-3: #2a2521;
+  --color-ink: #efe7de;
+  --color-muted: #a69a8f;
+  /* Faint text lifted from #6e645b to keep >= 4.5:1 on cards. */
+  --color-faint: #8a7f75;
+  --color-line: rgb(255 240 225 / 0.07);
+  --color-line-2: rgb(255 240 225 / 0.13);
+  --color-accent: #c8875a;
+  --color-accent-hover: #d4976b;
+  --color-accent-press: #b37449;
+  --color-accent-soft: rgb(200 135 90 / 0.14);
+  --color-up: #9cc5a1;
+  --color-down: #d0907a;
 }
 
 :root { color-scheme: dark; }
@@ -26,57 +29,78 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   letter-spacing: -0.005em;
-  /* One quiet warm glow behind the glass, nothing else. */
-  background:
-    radial-gradient(900px 420px at 50% -120px, rgb(198 124 78 / 0.16), transparent 70%),
-    var(--color-canvas);
+  background: var(--color-canvas);
   min-height: 100vh;
 }
 .tabular { font-variant-numeric: tabular-nums; }
 .display { font-family: var(--font-display); letter-spacing: -0.025em; }
 
-/* Frosted glass */
+/* Frosted glass: only the sticky header and the toast, where content scrolls beneath. */
 .glass {
-  background: rgb(255 255 255 / 0.055);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid rgb(255 255 255 / 0.09);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 8px 24px rgb(0 0 0 / 0.25);
+  background: rgb(23 20 18 / 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid var(--color-line-2);
 }
-.glass-btn {
-  background: rgb(255 255 255 / 0.06);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  backdrop-filter: blur(18px) saturate(150%);
-  border: 1px solid rgb(255 255 255 / 0.10);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
-  transition: background .2s, border-color .2s, transform .15s, color .2s;
-}
-.glass-btn:hover { background: rgb(255 255 255 / 0.11); border-color: rgb(255 255 255 / 0.16); }
-.glass-btn:active { transform: scale(0.96); }
-.glass-btn:focus-visible, .brown-btn:focus-visible { outline: 2px solid var(--color-accent-2); outline-offset: 2px; }
-.brown-btn {
-  background: linear-gradient(180deg, rgb(214 140 92 / 0.95), rgb(178 108 64 / 0.95));
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  border: 1px solid rgb(255 255 255 / 0.18);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 6px 18px rgb(198 124 78 / 0.25);
-  color: #1a120c;
-  transition: filter .2s, transform .15s;
-}
-.brown-btn:hover { filter: brightness(1.07); }
-.brown-btn:active { transform: scale(0.97); }
 
-.card {
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.025), transparent 40%), var(--color-char);
-  border: 1px solid var(--color-line);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+@layer components {
+  /* Solid surfaces with hairlines. */
+  .surface { background: var(--color-char); border: 1px solid var(--color-line); }
+  .card { background: var(--color-char); border: 1px solid var(--color-line); transition: border-color .2s; }
+  .card:hover { border-color: var(--color-line-2); }
+
+  /* Buttons: hover lightens, press darkens + scales, focus ring uses the accent. */
+  .btn {
+    border: 1px solid transparent;
+    transition: background-color .15s, border-color .15s, color .15s, transform .12s, opacity .15s;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+  .btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+  .btn-ghost { background: var(--color-char-2); border-color: var(--color-line); color: rgb(239 231 222 / 0.85); }
+  .btn-ghost:hover:not(:disabled) { background: var(--color-char-3); border-color: var(--color-line-2); color: var(--color-ink); }
+  .btn-ghost:active:not(:disabled) { background: #141110; }
+
+  .btn-primary { background: var(--color-accent); color: #1a120c; font-weight: 600; }
+  .btn-primary:hover:not(:disabled) { background: var(--color-accent-hover); }
+  .btn-primary:active:not(:disabled) { background: var(--color-accent-press); }
+
+  .btn-on { background: var(--color-accent-soft); border-color: rgb(200 135 90 / 0.38); color: var(--color-accent); }
+  .btn-on:hover:not(:disabled) { background: rgb(200 135 90 / 0.22); }
+  .btn-on:active:not(:disabled) { background: rgb(200 135 90 / 0.09); }
+
+  .btn-quiet { background: transparent; color: var(--color-muted); }
+  .btn-quiet:hover:not(:disabled) { background: var(--color-char-2); color: var(--color-ink); }
+  .btn-quiet:active:not(:disabled) { background: #141110; }
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.rise { animation: rise .4s cubic-bezier(.2,.8,.2,1) both; }
-@keyframes glow { 0% { box-shadow: 0 0 0 1px rgb(198 124 78 / 0.55), 0 0 28px rgb(198 124 78 / 0.25); } 100% { box-shadow: 0 0 0 1px transparent; } }
-.glow { animation: glow 1.8s ease-out; }
-@media (prefers-reduced-motion: reduce) { .rise, .glow { animation: none; } .glass-btn, .brown-btn { transition: none; } }
+/* Height transitions without measuring: animate grid rows 0fr <-> 1fr. */
+.reveal { display: grid; transition: grid-template-rows .24s cubic-bezier(.2,.8,.2,1), opacity .2s ease-out; }
+.reveal > * { min-height: 0; overflow: hidden; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .35s cubic-bezier(.2,.8,.2,1) both; }
+
+/* "Moved up": a left accent tick and a faint tint that fade over 1.5 s. */
+@keyframes tick {
+  0% { box-shadow: inset 3px 0 0 var(--color-accent); background-color: #1d1814; }
+  70% { box-shadow: inset 3px 0 0 rgb(200 135 90 / 0.5); }
+  100% { box-shadow: inset 3px 0 0 transparent; background-color: var(--color-char); }
+}
+.moved { animation: tick 1.5s ease-out; }
+
+/* Like: a short scale pop, no library. */
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
+.pop { animation: pop .28s cubic-bezier(.3,.7,.4,1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .moved, .pop { animation: none; }
+  .btn, .reveal, .card { transition: none; }
+  .btn:active:not(:disabled) { transform: none; }
+}

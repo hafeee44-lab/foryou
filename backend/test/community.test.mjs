@@ -116,3 +116,56 @@ test('performance: buildCF + 5000 live < 50 ms, cfForUser < 5 ms', () => {
   assert.ok(buildMs < 50, `buildCF ${buildMs} ms`)
   assert.ok(userMs < 5, `cfForUser ${userMs} ms`)
 })
+
+test('negative CF: hiding a cricket post gives co-engaged cricket posts a negative score; positives unchanged by skips', () => {
+  const base = user({ liked: ['p038'] })
+  const r = cfForUser(model, user({ liked: ['p038'], hidden: ['p013'] }), NOW)
+  const cricketNeg = Object.keys(r.negative).filter((p) => topicsOf[p]?.includes('cricket'))
+  assert.ok(cricketNeg.length >= 2, `cricket negatives: ${cricketNeg}`)
+  for (const p of cricketNeg) assert.ok(r.negative[p] > 0 && r.negative[p] <= 1 && r.negativeBecause[p] === 'p013')
+  assert.ok(!('p013' in r.negative) && !('p013' in r.scores))
+  // A skip is weaker than a hide, and negative seeds never change the positive term.
+  const s = cfForUser(model, user({ liked: ['p038'], recent: [{ type: 'skip', postId: 'p013', ts: NOW - 60e3 }] }), NOW)
+  assert.ok(Math.max(...Object.values(s.negative)) <= 0.5)
+  assert.deepEqual(s.scores, cfForUser(model, base, NOW).scores)
+  assert.equal(cfForUser(model, base, NOW).negative, undefined)
+})
+
+test('content: buildContent is deterministic, fast, and covers user-created posts', async () => {
+  const { buildContent, tokenize } = await import('../community.mjs')
+  assert.deepEqual(tokenize('The Cover-Drives, and a #T20 over!'), ['cover', 'drive', 't20'])
+  const posts = [...SEED_POSTS, { id: 'u-new', author: 'me', text: 'Wrist roll and bat angle: the secret of every cover drive', topics: ['cricket'], tags: [] }]
+  const labelled = [...SEED_POSTS, { id: 'u-img', author: 'me', text: 'Look at this', topics: ['food'], labels: ['Pizza', 'Cheese', 'Food'] }]
+  assert.deepEqual(buildContent(posts), buildContent(posts))
+  const c = buildContent(posts)
+  assert.equal(c.neighbours['u-new'][0][0], 'p013')
+  assert.ok(c.neighbours.p013.some(([p]) => p === 'u-new'))
+  assert.ok(buildContent(labelled).neighbours['u-img'].length > 0)
+  const big = Array.from({ length: 150 }, (_, i) => ({ ...SEED_POSTS[i % SEED_POSTS.length], id: `x${i}` }))
+  buildContent(big)
+  const t = performance.now()
+  buildCF({ posts: big, engagements: syntheticEngagements(big, NOW), now: NOW })
+  buildContent(big)
+  const ms = performance.now() - t
+  assert.ok(ms < 60, `buildCF + buildContent ${ms} ms`)
+})
+
+test('hybrid: a new user post with no engagement reaches cf.scores via content similarity to a liked post', async () => {
+  const { buildContent } = await import('../community.mjs')
+  const posts = [...SEED_POSTS, { id: 'u-new', author: 'me', text: 'Wrist roll and bat angle: the secret of every cover drive', topics: ['cricket'], tags: [] }]
+  const m = buildCF({ posts, engagements: syntheticEngagements(posts, NOW), now: NOW })
+  const content = buildContent(posts)
+  assert.ok(!m.neighbours['u-new'])
+  const u = user({ liked: ['p013'] })
+  assert.ok(!('u-new' in cfForUser(m, u, NOW).scores))
+  const r = cfForUser(m, u, NOW, content)
+  assert.ok(r.scores['u-new'] > 0, `content score ${r.scores['u-new']}`)
+  assert.equal(r.because['u-new'], 'p013')
+  assert.equal(r.via['u-new'], 'content')
+  // Blend is max(cf, 0.6·content): CF-driven scores never go down.
+  const plain = cfForUser(m, u, NOW)
+  for (const [p, s] of Object.entries(plain.scores)) assert.ok(r.scores[p] >= s)
+  let t = performance.now()
+  for (let i = 0; i < 100; i++) cfForUser(m, user({ liked: ['p013', 'p015'], hidden: ['p038'] }), NOW, content)
+  assert.ok((performance.now() - t) / 100 < 5)
+})

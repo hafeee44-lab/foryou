@@ -63,9 +63,10 @@ score = Σ w_k · signal_k   (interest, recency, creator, quality, trending, soc
 | quality | Multi-action value: P(like) and P(share) from Bayesian-smoothed rates, `(likes + 0.75) / (views + 50)`, scaled by the user's affinity |
 | negative | −60 · P(not interested), estimated from the user's decayed skips and hides on that topic or author |
 | creator | Learned author affinity, tanh-squashed |
-| social | Item-item CF score: cosine co-engagement with time decay, significance shrinkage n/(n+3), and IDF damping so popular posts don't dominate |
+| social | Hybrid: max(item-item CF, 0.6 · content). CF = cosine co-engagement with time decay, shrinkage n/(n+3) and IDF damping. Content = TF-IDF cosine over text, tags, topics and **AWS Rekognition image labels**, so a brand-new post with zero engagement can still reach the right users |
+| negative CF | "Hide one, see fewer like it": the CF neighbours of posts you hid (and, more weakly, skipped) get a penalty of −0.25 · confidence · similarity |
 | recency | 0.5^(age / 24 h) |
-| trending | Topic momentum, weight capped small |
+| trending | Topic momentum, weight capped small. **Sybil-resistant** (`backend/trending.mjs`): each user counts as √(their decayed activity) and one user can be at most 25% of a topic's score, so one spammer can't fake a trend |
 | penalty | Already seen −0.35; already liked or shared −0.5 |
 
 Then:
@@ -104,6 +105,7 @@ flowchart LR
 | DynamoDB | User profiles and learned weights, user-created posts, the engagement log (for CF), the activity log and trending snapshots. On-demand billing with point-in-time recovery |
 | EventBridge | Every minute: snapshots trending ranks (for movement arrows) and compacts the activity and engagement logs |
 | CloudWatch | Structured JSON request logs and Embedded Metric Format metrics (latency and requests by route, 4xx/5xx, events by type, cold-start feeds). The `Ripple` dashboard. Alarms on errors and p95 latency |
+| Rekognition | `DetectLabels` on every post image (offline, `scripts/media/`). Labels feed the content model and are shown under each photo |
 | X-Ray | Active tracing of every invocation, including the DynamoDB calls |
 | IAM | Least privilege: the role can only use its own table, write logs and send traces |
 
@@ -120,7 +122,8 @@ Base URL: `https://hqsrtgsyo5ivhhhvaldsouzabe0ieuxl.lambda-url.ap-southeast-2.on
 | POST | `/users` | `{userId, name?, interests?, muted?}` |
 | PUT | `/users/{id}` | Update `interests`, `muted` or `name` (case-insensitive, `#` stripped) |
 | POST | `/users/{id}/reset` | Clear a user's history |
-| POST | `/events` | `{userId, postId, type: view\|like\|share\|skip\|hide, dwellMs?}` |
+| POST | `/events` | `{userId, postId, type: view\|like\|share\|skip\|hide, dwellMs?, eventId?}`. `eventId` makes it idempotent. Rate limit: 60 events per user per minute (429 with `retryAfterSec`) |
+| POST | `/events/batch` | `{userId, events: [...]}` (1–50). One read-modify-write; returns `{accepted, duplicates, rejected: [{index, error}]}`. The UI uses it for dwell time: cards read for ≥ 1 s are sent as `view` events |
 | GET | `/posts?topic=&limit=` | Newest posts |
 | POST | `/posts` | `{author, text, topics?}`. Topics are auto-tagged if omitted |
 | GET | `/trending` | Topics by momentum, with movement since the last snapshot |
@@ -141,8 +144,8 @@ Errors are always JSON with a message, for example `400 {"error":"type must be o
 
 ## Tests
 
-- `node --test backend/test/*.test.mjs` runs 31 unit tests covering the engine, CF, evaluation and observability.
-- `node scripts/test-api.mjs [baseUrl]` runs 57 checks against the **live** API:
+- `node --test backend/test/*.test.mjs` runs 43 unit tests covering the engine, CF (incl. negative CF and content), trending (spammer vs crowd), evaluation and observability.
+- `node scripts/test-api.mjs [baseUrl]` runs 67 checks against the **live** API (rate limiting, idempotency, batch events and spam-proof trending included):
   - persona separation, diversity, exploration and determinism;
   - cold start, adaptation, idempotent likes, hide and mute, and interests with no matching posts;
   - surge, CF social signal and feedback fatigue;
@@ -176,5 +179,6 @@ Backend: `backend/index.mjs` (the Lambda handler), `rank.mjs` (engine), `communi
   - **IDF damping and feedback types:** [gorse-io/gorse](https://github.com/gorse-io/gorse).
 - **Pre-event tooling:** generic deploy and demo-recording scripts, prepared before the event as environment setup. No project code was written before the problem was released.
 - **UI inspiration:** colour mood from a coffee-shop app concept the team liked (black, charcoal and coffee brown); layout patterns from Threads (quiet single column), Bluesky (left rail + trending sidebar), Apple (frosted glass bars, large titles) and X ("Why this post?"). Patterns only: no logos, names or copy borrowed.
+- **Images:** 31 Creative Commons photos via Openverse, each credited in [public/media/CREDITS.md](public/media/CREDITS.md) and under the photo.
 - **Open source:** React, Vite, Tailwind CSS, lucide-react, AWS SDK for JavaScript v3. Font: Geist.
 - **Content:** all posts, creators, personas and community users are fictional.

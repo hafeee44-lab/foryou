@@ -151,6 +151,58 @@ if (r.json?.strategies) check('ripple beats popularity on nDCG@10', r.json.strat
 r = await call('GET', '/stats')
 check('GET /stats', r.status === 200 && typeof r.json.liveEngagements === 'number')
 
+// ── v3: rate limit, idempotency, batch, Sybil-resistant trending ──
+const rl = `${tid}-rl`
+await call('POST', `/users/${rl}/reset`)
+let first429 = -1, retryAfter
+for (let i = 0; i < 65; i++) {
+  const x = await call('POST', '/events', { userId: rl, postId: 'p001', type: 'view' })
+  if (x.status === 429) { first429 = i; retryAfter = x.json?.retryAfterSec; break }
+}
+check('rate limit: 429 after 60 events/minute', first429 >= 55 && first429 <= 60 && retryAfter > 0, `first 429 at #${first429 + 1}, retryAfterSec ${retryAfter}`)
+await call('POST', `/users/${rl}/reset`)
+
+const idem = `${tid}-idem`
+await call('POST', `/users/${idem}/reset`)
+const eid = `e-${tid}-1`
+r = await call('POST', '/events', { userId: idem, postId: 'p002', type: 'like', eventId: eid })
+const r2 = await call('POST', '/events', { userId: idem, postId: 'p003', type: 'like', eventId: eid })
+check('eventId idempotency: replay returns 200 duplicate, not applied', r.status === 201 && r2.status === 200 && r2.json?.duplicate === true && r2.json.profile.counts.liked === 1, `${r.status} -> ${r2.status}`)
+r = await call('POST', '/events', { userId: idem, postId: 'p002', type: 'like', eventId: 'x'.repeat(65) })
+check('eventId over 64 chars -> 400', r.status === 400)
+
+r = await call('POST', '/events/batch', { userId: idem, events: [
+  { postId: 'p004', type: 'view', dwellMs: 9000, eventId: `b-${tid}-1` },
+  { postId: 'p005', type: 'like', eventId: `b-${tid}-2` },
+  { postId: 'nope', type: 'like' },
+  { postId: 'p006', type: 'love' },
+  { postId: 'p007', type: 'like', eventId: eid },
+] })
+check('batch: accepted 2, duplicate 1, rejected 2 with indexes', r.status === 201 && r.json?.accepted === 2 && r.json.duplicates === 1 && r.json.rejected?.map((x) => x.index).join() === '2,3', JSON.stringify({ a: r.json?.accepted, d: r.json?.duplicates, rej: r.json?.rejected }))
+r = await call('POST', '/events/batch', { userId: idem, events: [{ postId: 'p004', type: 'view', dwellMs: 9000, eventId: `b-${tid}-1` }] })
+check('batch replay is idempotent', r.status === 200 && r.json?.accepted === 0 && r.json.duplicates === 1)
+for (const [b, why] of [[{ userId: idem, events: [] }, 'empty'], [{ userId: idem }, 'missing'], [{ userId: idem, events: Array(51).fill({ postId: 'p001', type: 'view' }) }, '51 events'], [{ events: [{ postId: 'p001', type: 'view' }] }, 'no userId']]) {
+  r = await call('POST', '/events/batch', b)
+  check(`batch ${why} -> 400`, r.status === 400 && typeof r.json?.error === 'string', `${r.status}`)
+}
+await call('POST', `/users/${idem}/reset`)
+
+// One user liking every post in a quiet topic must not make it trend.
+const sp = `${tid}-spam`
+await call('POST', `/users/${sp}/reset`)
+const tr0 = (await call('GET', '/trending')).json.topics
+const quiet = tr0.at(-1).topic
+const quietPosts = (await call('GET', `/posts?topic=${quiet}&limit=30`)).json.posts
+for (const p of quietPosts.slice(0, 30)) {
+  await call('POST', '/events', { userId: sp, postId: p.id, type: 'like' })
+  await call('POST', '/events', { userId: sp, postId: p.id, type: 'share' })
+}
+const tr1 = (await call('GET', '/trending')).json.topics
+const t1 = tr1.find((t) => t.topic === quiet), t0 = tr0.find((t) => t.topic === quiet)
+check('Sybil-resistant: one spammer cannot push a quiet topic to #1', tr1[0].topic !== quiet && t1.liveActivity - t0.liveActivity <= Math.max(1, t0.liveActivity / 3) + 0.01,
+  `#${quiet}: rank ${t0.rank} -> ${t1.rank}, live ${t0.liveActivity} -> ${t1.liveActivity} after ${Math.min(30, quietPosts.length) * 2} events`)
+await call('POST', `/users/${sp}/reset`)
+
 await call('POST', `/users/${u}/reset`)
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exitCode = fail ? 1 : 0

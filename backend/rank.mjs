@@ -15,6 +15,8 @@
 //      social    collaborative-filtering score ("people who liked what you liked"), optional
 //      negative  −60·P(not interested) + feedback fatigue (TA FeedbackFatigueScorer.scala)
 //                + out-of-network discount ×0.75 (XA vm-ranker/params.rs OonWeightFactor)
+//                − 0.25·conf·cf.negative: negative collaborative filtering, similarity to posts the
+//                user hid or skipped ("hide one, see fewer like it")
 //      penalty   already engaged / already seen; cold-start min-engagement guardrail
 //                (XA new_user_min_engagement_filter.rs)
 //   3. Greedy placement with soft diversity multipliers (XA xai-value-model/scoring.rs
@@ -45,6 +47,8 @@ const VALUE_W = { like: 1.0, share: 2.1, notInterested: -60 }
 const DIV_AUTHOR = { decay: 0.5, floor: 0.25 }
 const DIV_TOPIC = { decay: 0.7, floor: 0.4 }
 const OON_FACTOR = 0.75
+// Negative CF penalty weight in the personal mix (scaled by confidence like the other personal terms).
+const W_NEG_CF = 0.25
 const EXPLORE_POSITIONS = [3, 8, 15] // 0-based → ranks 4, 9, 16
 
 export const decayed = (entry, now) =>
@@ -232,6 +236,7 @@ export function rankFeed({ user, posts, trending = {}, now, limit = 20, offset =
     const { p } = c
     const quality = c.valuePos / maxValue
     const social = hasCF ? clamp(Number(cf.scores[p.id]) || 0, 0, 1) : 0
+    const negCF = hasCF ? clamp(Number(cf.negative?.[p.id]) || 0, 0, 1) : 0
     const parts = {
       interest: W.interest * c.interest,
       recency: W.recency * c.recency,
@@ -251,7 +256,8 @@ export function rankFeed({ user, posts, trending = {}, now, limit = 20, offset =
       c.authorLong > 0 || (sess.sessionAuthor[p.author] || 0) > 0
     const oon = personalised && !inNetwork
     if (oon) mult *= OON_FACTOR
-    const negative = -(1 - mult) * positive + VALUE_W.notInterested * c.pNotInterested
+    const negCFPart = W_NEG_CF * conf * negCF
+    const negative = -(1 - mult) * positive + VALUE_W.notInterested * c.pNotInterested - negCFPart
     let penalty = 0
     if (engaged.has(p.id)) penalty = 0.5
     else if (seen[p.id]) penalty = 0.35
@@ -264,7 +270,7 @@ export function rankFeed({ user, posts, trending = {}, now, limit = 20, offset =
     const score = r4(Object.values(breakdown).reduce((s, x) => s + x, 0))
     return {
       p, score, parts: breakdown,
-      raw: { interest: c.interest, recency: c.recency, creator: c.creator, quality, trend: c.trend, ageH: c.ageH, social, affBest: c.best },
+      raw: { interest: c.interest, recency: c.recency, creator: c.creator, quality, trend: c.trend, ageH: c.ageH, social, affBest: c.best, negCF, negCFPart },
       aFat, tFat, oon, guardBelow,
     }
   })
@@ -369,6 +375,10 @@ function reasons(c, user, conf, now, sess, cf) {
   if (c.parts.penalty <= -0.35) out.push(c.parts.penalty <= -0.5 ? "Ranked lower: you've already engaged with it" : "Ranked lower: you've seen it")
   if (c.aFat) out.push(`Fewer posts from @${p.author} for a while: you ${c.aFat.type === 'hide' ? 'hid' : 'skipped'} one`)
   else if (c.tFat) out.push(`Fewer #${c.tFat[0]} posts for a while: you ${c.tFat[1].type === 'hide' ? 'hid one' : 'skipped a few'}`)
+  if (raw.negCFPart >= 0.03) {
+    const src = cf?.negativeBecause?.[p.id]
+    out.push((user.hidden || []).includes(src) ? 'Ranked lower: similar to a post you hid' : 'Ranked lower: similar to posts you skipped')
+  }
   const hot = p.topics.map((t) => [t, sess.likesRecent[t]]).filter(([, v]) => v)
     .sort((a, b) => (b[1].like + b[1].share) - (a[1].like + a[1].share))[0]
   if (hot) {
@@ -376,7 +386,9 @@ function reasons(c, user, conf, now, sess, cf) {
     const verb = hot[1].share > hot[1].like ? 'shared' : 'liked'
     out.push(`You ${verb} ${n} #${hot[0]} post${n > 1 ? 's' : ''} in the last few minutes`)
   }
-  if (raw.social > 0.05 && cf?.because?.[p.id]) out.push('Popular with people who liked posts you liked')
+  if (raw.social > 0.05 && cf?.because?.[p.id]) {
+    out.push(cf.via?.[p.id] === 'content' ? 'Similar to a post you liked' : 'Popular with people who liked posts you liked')
+  }
   const explicit = p.topics.find((t) => (user.interests || []).includes(t))
   const learned = p.topics
     .map((t) => [t, decayed(user.topicW?.[t], now)])
